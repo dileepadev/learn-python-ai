@@ -6,11 +6,13 @@
  * and matplotlib are tens of megabytes more. All of it is immutable for a given
  * Pyodide version, so it is cached permanently and served from disk on every
  * later visit. The Python worker is a controlled client, so its fetches for the
- * runtime pass through here.
+ * runtime pass through here. When the site moves to a newer Pyodide, storing the
+ * first file of that release drops the previous one.
  *
- * Everything else stays conservative: pages are network-first so a deploy is
- * picked up immediately, and the build's own assets are content-hashed by
- * Astro, so they are safe to serve from cache while being refreshed.
+ * Astro's own assets are content-hashed, so those are served from cache too.
+ * Everything whose URL survives a deploy — pages, the Python worker, the search
+ * index — is network-first: a new page paired with last week's worker or index
+ * would be worse than a slower load. The cached copy is for being offline.
  */
 
 const VERSION = "v1";
@@ -19,15 +21,36 @@ const ASSET_CACHE = `lpai-assets-${VERSION}`;
 const PAGE_CACHE = `lpai-pages-${VERSION}`;
 const KEEP = new Set([RUNTIME_CACHE, ASSET_CACHE, PAGE_CACHE]);
 
+/**
+ * Copies are stored by this worker but asked for by pages, whose requests carry
+ * different headers. A static file is the same for all of them, so `Vary` must
+ * not turn a stored copy into a miss.
+ */
+const MATCH = { ignoreVary: true };
+
 /** The immutable Python runtime and its wheels. */
 const isPyodide = (url) =>
   url.hostname === "cdn.jsdelivr.net" && url.pathname.startsWith("/pyodide/");
 
-/** Build output: content-hashed by Astro, plus the static files we ship. */
+/** Content-hashed by Astro: a given URL never changes what it returns. */
+const isHashed = (url) => url.pathname.includes("/_astro/");
+
+/** Static files whose names stay the same from one deploy to the next. */
 const isAsset = (url) =>
-  url.pathname.includes("/_astro/") ||
   url.pathname.includes("/pagefind/") ||
   /\.(?:css|js|mjs|woff2?|png|svg|jpg|jpeg|webp|ico)$/.test(url.pathname);
+
+/** "https://…/pyodide/v1.2.3/" for a runtime URL: everything one release shares. */
+const releaseOf = (url) => /^.*?\/pyodide\/[^/]+\//.exec(url)?.[0];
+
+/** Drops cached runtime files that belong to a release other than `url`'s. */
+async function pruneOldRuntimes(url) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const current = releaseOf(url);
+  for (const request of await cache.keys()) {
+    if (releaseOf(request.url) !== current) await cache.delete(request);
+  }
+}
 
 self.addEventListener("install", (event) => {
   // A new worker should take over rather than wait for every tab to close.
@@ -48,31 +71,13 @@ self.addEventListener("activate", (event) => {
 /** Serve from cache when we have it; otherwise fetch once and keep it. */
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
-  const hit = await cache.match(request);
+  const hit = await cache.match(request, MATCH);
   if (hit) return hit;
 
   const response = await fetch(request);
   // Opaque responses have status 0 and an unknown body, so they are not stored.
   if (response.ok) await cache.put(request, response.clone());
   return response;
-}
-
-/** Answer from cache immediately, and refresh the entry in the background. */
-async function staleWhileRevalidate(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const hit = await cache.match(request);
-
-  const network = fetch(request)
-    .then((response) => {
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    })
-    .catch(() => undefined);
-
-  if (hit) return hit;
-  const response = await network;
-  if (response) return response;
-  throw new Error(`Offline and not cached: ${request.url}`);
 }
 
 /** Prefer the network so a deploy lands at once; fall back to the last copy. */
@@ -83,11 +88,36 @@ async function networkFirst(request, cacheName) {
     if (response.ok) cache.put(request, response.clone());
     return response;
   } catch (error) {
-    const hit = await cache.match(request);
+    // Links omit the trailing slash that GitHub Pages redirects to, so the copy
+    // may be filed under the other spelling.
+    const hit = (await cache.match(request, MATCH)) ?? (await cache.match(`${request.url.replace(/[?#].*$/, "")}/`, MATCH));
     if (hit) return hit;
     throw error;
   }
 }
+
+/**
+ * The first page a reader opens loads before this worker controls it, so
+ * nothing it fetched passed through here. The page sends us that list once we
+ * are active, which is what makes the first visit — not the second — enough to
+ * work offline.
+ */
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "keep") return;
+  event.waitUntil(
+    Promise.allSettled(
+      event.data.urls.map(async (href) => {
+        const url = new URL(href);
+        if (isPyodide(url)) return cacheFirst(new Request(href), RUNTIME_CACHE);
+        if (url.origin !== self.location.origin) return;
+        const page = href === event.data.page;
+        const cache = await caches.open(page ? PAGE_CACHE : ASSET_CACHE);
+        if (!page && (await cache.match(href, MATCH))) return;
+        await cache.add(href);
+      }),
+    ),
+  );
+});
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -98,6 +128,7 @@ self.addEventListener("fetch", (event) => {
 
   if (isPyodide(url)) {
     event.respondWith(cacheFirst(request, RUNTIME_CACHE));
+    if (url.pathname.endsWith("/pyodide.mjs")) event.waitUntil(pruneOldRuntimes(request.url));
     return;
   }
 
@@ -109,7 +140,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isAsset(url)) {
-    event.respondWith(staleWhileRevalidate(request, ASSET_CACHE));
+  if (isHashed(url)) {
+    event.respondWith(cacheFirst(request, ASSET_CACHE));
+  } else if (isAsset(url)) {
+    event.respondWith(networkFirst(request, ASSET_CACHE));
   }
 });
