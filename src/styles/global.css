@@ -40,11 +40,19 @@
   --border-strong: #c6ccdf;
   --text: #10121a;
   --text-muted: #565d75;
-  --text-faint: #838aa3;
+  --text-faint: #626983;
   --accent: #4f46e5;
   --accent-contrast: #ffffff;
   --glow: color-mix(in oklab, #6366f1 18%, transparent);
   --code-bg: #f2f4fb;
+
+  /* Status colours. Used as text, so each one clears WCAG AA (4.5:1) on every
+     surface above, including its own tint. */
+  --ok: #166534;
+  --bad: #b91c1c;
+  --warn: #92400e;
+  --ai: #155e75;
+  --stop: #b91c1c;
 }
 
 .dark {
@@ -56,11 +64,17 @@
   --border-strong: #2c2f45;
   --text: #e8eaf3;
   --text-muted: #9aa1bb;
-  --text-faint: #6b7290;
+  --text-faint: #7d84a3;
   --accent: #818cf8;
   --accent-contrast: #07070c;
   --glow: color-mix(in oklab, #6366f1 30%, transparent);
   --code-bg: #0c0d15;
+
+  --ok: #4ade80;
+  --bad: #f87171;
+  --warn: #fbbf24;
+  --ai: #22d3ee;
+  --stop: #b91c1c;
 }
 
 @layer base {
@@ -211,7 +225,8 @@
   padding: 0.1em 0.36em;
   color: var(--text);
 }
-.prose-lesson pre {
+/* Only the lesson's own listings: the runner's output panel is a <pre> too. */
+.prose-lesson pre.astro-code {
   font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1.6;
@@ -273,10 +288,10 @@
    Declared as custom properties so the editor re-themes with the page
    instead of needing a recompiled highlight style. */
 :root {
-  --tok-keyword: #8250df;
-  --tok-string: #0a7c3e;
+  --tok-keyword: #6f42c1;
+  --tok-string: #0a6b36;
   --tok-number: #0550ae;
-  --tok-comment: #6e7781;
+  --tok-comment: #626983;
   --tok-function: #7f4c00;
   --tok-builtin: #0550ae;
   --tok-operator: #cf222e;
@@ -287,7 +302,7 @@
   --tok-keyword: #ff7b9c;
   --tok-string: #7ee787;
   --tok-number: #a5d6ff;
-  --tok-comment: #6b7290;
+  --tok-comment: #7d84a3;
   --tok-function: #d2a8ff;
   --tok-builtin: #79c0ff;
   --tok-operator: #ff9d7a;

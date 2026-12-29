@@ -23,7 +23,7 @@ const pythonHighlight = HighlightStyle.define([
   { tag: [t.className, t.definition(t.className), t.typeName], color: "var(--tok-class)" },
   { tag: [t.variableName, t.propertyName, t.attributeName], color: "var(--tok-variable)" },
   { tag: [t.punctuation, t.bracket, t.paren, t.squareBracket, t.brace], color: "var(--text-muted)" },
-  { tag: t.invalid, color: "#f87171" },
+  { tag: t.invalid, color: "var(--bad)" },
 ]);
 
 const surface = EditorView.theme({
@@ -54,6 +54,8 @@ const surface = EditorView.theme({
 export interface EditorOptions {
   doc: string;
   readOnly?: boolean;
+  /** Accessible name; a contenteditable has none of its own. */
+  label?: string;
   onChange?: (value: string) => void;
   /** Ctrl/Cmd+Enter — the muscle-memory shortcut for "run this". */
   onRun?: () => void;
@@ -77,6 +79,11 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     syntaxHighlighting(pythonHighlight),
     surface,
     EditorView.lineWrapping,
+    // Tab indents, so say how to leave: CodeMirror lets the next Tab through
+    // after Escape.
+    EditorView.contentAttributes.of({
+      "aria-label": `${options.label ?? "Python code editor"}. Press Escape, then Tab, to leave the editor.`,
+    }),
     keymap.of([
       {
         key: "Mod-Enter",

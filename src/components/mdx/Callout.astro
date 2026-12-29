@@ -7,10 +7,10 @@ interface Props {
 const { type = "note", title } = Astro.props;
 
 const STYLES = {
-  note: { accent: "#6366f1", label: "Note" },
-  tip: { accent: "#22c55e", label: "Tip" },
-  warning: { accent: "#f59e0b", label: "Watch out" },
-  ai: { accent: "#22d3ee", label: "Why this matters for AI" },
+  note: { accent: "var(--accent)", label: "Note" },
+  tip: { accent: "var(--ok)", label: "Tip" },
+  warning: { accent: "var(--warn)", label: "Watch out" },
+  ai: { accent: "var(--ai)", label: "Why this matters for AI" },
 } as const;
 
 const { accent, label } = STYLES[type];

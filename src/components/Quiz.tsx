@@ -39,13 +39,13 @@ export default function Quiz({ question, choices }: QuizProps) {
                 style={{
                   borderColor: reveal
                     ? good
-                      ? "color-mix(in oklab, #22c55e 55%, var(--border))"
-                      : "color-mix(in oklab, #ef4444 55%, var(--border))"
+                      ? "color-mix(in oklab, var(--ok) 55%, var(--border))"
+                      : "color-mix(in oklab, var(--bad) 55%, var(--border))"
                     : "var(--border)",
                   background: reveal
                     ? good
-                      ? "color-mix(in oklab, #22c55e 12%, transparent)"
-                      : "color-mix(in oklab, #ef4444 10%, transparent)"
+                      ? "color-mix(in oklab, var(--ok) 12%, transparent)"
+                      : "color-mix(in oklab, var(--bad) 10%, transparent)"
                     : "transparent",
                   color: "var(--text)",
                 }}
@@ -72,7 +72,7 @@ export default function Quiz({ question, choices }: QuizProps) {
 
       {answered && (
         <div className="mt-3 flex items-center gap-3 text-[13px]">
-          <span style={{ color: correct ? "#16a34a" : "#dc2626" }}>
+          <span role="status" style={{ color: correct ? "var(--ok)" : "var(--bad)" }}>
             {correct ? "That's right." : "Not this time — read the explanations above."}
           </span>
           <button
