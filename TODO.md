@@ -20,12 +20,10 @@ in Python".
 
 ### Releases
 
-Per [VERSIONING.md](VERSIONING.md) this project follows SemVer, and releases ship as `0.x` until
-the project is stable: `v0.1.0` was the platform plus module 01, and **`v0.2.0` completes the
-curriculum** — all eight modules, 67 lessons, 718 runnable blocks.
-
-**`v1.0.0` is still ahead.** Every module is written, but the remaining pre-1.0 work is not done;
-it will be added to the list below as it is decided.
+Per [VERSIONING.md](VERSIONING.md) this project follows SemVer. `v0.1.0` was the platform plus
+module 01, `v0.2.0` completed the curriculum — all eight modules, 67 lessons, 718 runnable
+blocks — and **`v1.0.0` is the first stable release**, after a full pass over the site in a real
+browser.
 
 ### Principles
 
@@ -67,6 +65,13 @@ it will be added to the list below as it is decided.
       search, re-ranking, groundedness evaluation.
 - [x] Task 20: Module 08 — Production AI Systems: asyncio, retries and rate limits, pytest for
       non-deterministic systems, evaluation harnesses, observability, FastAPI, packaging.
+
+### Stable release
+
+- [x] Task 21: Test every part of the site in a real browser, and fix what it turns up.
+- [x] Task 22: Make caching and offline use work as described.
+- [x] Task 23: Meet WCAG AA in both themes, checked with axe.
+- [x] Task 24: Update dependencies and clear the security advisories that have a fix.
 
 ### Known constraints
 

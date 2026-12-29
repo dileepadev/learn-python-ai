@@ -22,7 +22,7 @@ payloads, generators before streaming responses.
 - **Full-text search across every lesson**, from a keyboard-driven command palette
   (`Ctrl`/`Cmd` + `K`).
 - **The runtime is cached after the first visit**, so returning to the site boots Python without
-  re-downloading it.
+  re-downloading it, and the lessons you have opened work offline.
 - **Your code never leaves your machine.** Nothing is uploaded; there is no backend.
 
 ## Curriculum
@@ -44,10 +44,8 @@ executed in CI before release.
 The full lesson-by-lesson roadmap is at
 [/curriculum](https://dileepadev.github.io/learn-python-ai/curriculum).
 
-The current release is `v0.2.0`, which completes the curriculum. Following
-[SemVer](VERSIONING.md), releases stay on `0.x` until the project is stable; **`v1.0.0` ships
-once the remaining pre-1.0 work is done**, tracked in
-[issue #2](https://github.com/dileepadev/learn-python-ai/issues/2).
+The current release is **`v1.0.0`**, the first stable one. Releases follow
+[SemVer](VERSIONING.md), and what changed in each is in the [changelog](CHANGELOG.md).
 
 ## Running it locally
 
