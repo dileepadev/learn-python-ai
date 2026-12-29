@@ -13,6 +13,45 @@ Changes are organized into the following categories:
 
 - Changes for the next release are available in development branches.
 
+## [v1.0.0] - 2026-12-31
+
+The first stable release. The curriculum was already complete in `v0.2.0`; this release is the
+result of testing the whole site in a real browser, and fixes what that turned up.
+
+### Added
+
+- The home page offers to continue from the lesson you last had open, or the next unfinished one
+  after it.
+- The site works offline after a single visit, for the pages you have opened.
+- Screen-reader support in the editor: it has a name, says how to leave it with the keyboard, and
+  announces exercise and quiz results.
+- `AGENTS.md`, which the documentation listed but the repository did not contain.
+- `npm run verify` fails if the site loads a different Pyodide release from the one the lessons
+  are checked against.
+
+### Changed
+
+- Text, status and syntax colours meet WCAG AA contrast in both themes.
+- A failed exercise check shows only its message, without a traceback into code the reader cannot
+  see.
+- Keyboard shortcuts are labelled `Ctrl` outside macOS.
+- Pages, the Python worker and the search index are fetched from the network first, so a deploy
+  can never pair a new page with an old worker.
+- Pyodide 314.0.8, Astro 7.5 and React 19.3, with the other dependencies brought up to date.
+
+### Fixed
+
+- The service worker was never registered, so the Python runtime was not cached the way `v0.2.0`
+  described. It is now, and a newer runtime replaces the old one instead of piling up beside it.
+- Running a second code block while the first was still loading packages lost the first block's
+  output, and could fail a correct exercise.
+- Python errors no longer include lines from the interpreter's own internals.
+- A crashed Python worker no longer leaves Run spinning; the next Run starts a fresh one.
+- Stopping an exercise no longer reports it as a wrong answer.
+- "Start learning" was highlighted in the navigation on every page.
+- An empty box no longer appears above charts, and the editor's status returns to the Python
+  version after a run.
+
 ## [v0.2.0] - 2026-09-12
 
 All eight curriculum modules are now complete: **67 lessons and 718 runnable code blocks**, every
@@ -93,10 +132,11 @@ block and every exercise solution executed against its own assertions in CI. Thi
 <!-- v0.2.0 -->
 <!-- v0.1.0 -->
 
-All eight curriculum modules are complete as of `v0.2.0`. This project reaches **v1.0.0** once
-the remaining pre-1.0 work is done; progress is tracked in
+All eight curriculum modules are complete as of `v0.2.0`, and `v1.0.0` is the first stable
+release. The road there is recorded in
 [issue #2](https://github.com/dileepadev/learn-python-ai/issues/2).
 
-[Unreleased]: https://github.com/dileepadev/learn-python-ai/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/dileepadev/learn-python-ai/compare/v1.0.0...HEAD
+[v1.0.0]: https://github.com/dileepadev/learn-python-ai/compare/v0.2.0...v1.0.0
 [v0.2.0]: https://github.com/dileepadev/learn-python-ai/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/dileepadev/learn-python-ai/releases/tag/v0.1.0
