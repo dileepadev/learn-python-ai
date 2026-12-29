@@ -19,6 +19,8 @@ export interface RunResult {
   ok: boolean;
   error?: string;
   elapsed: number;
+  /** The reader pressed Stop; the program neither finished nor failed. */
+  stopped?: boolean;
   tests?: { ok: boolean; error?: string } | null;
 }
 
@@ -34,6 +36,8 @@ let worker: Worker | null = null;
 let nextId = 1;
 let phase: RuntimePhase = "idle";
 let detail = "";
+/** Shown whenever the interpreter is idle, e.g. "Python 314.0.8". */
+let readyDetail = "";
 
 const statusListeners = new Set<StatusListener>();
 const pending = new Map<number, { resolve: (r: RunResult) => void; handlers: RunHandlers }>();
@@ -42,6 +46,13 @@ function setPhase(next: RuntimePhase, nextDetail = "") {
   phase = next;
   detail = nextDetail;
   for (const listener of statusListeners) listener(phase, detail);
+}
+
+/** Resolves every run still waiting, so no editor is left spinning. */
+function settleAll(result: RunResult) {
+  const waiting = [...pending.values()];
+  pending.clear();
+  for (const entry of waiting) entry.resolve(result);
 }
 
 function workerUrl(): string {
@@ -60,7 +71,8 @@ function spawn(): Worker {
         setPhase(msg.phase, msg.detail);
         break;
       case "ready":
-        setPhase("ready", `Python ${msg.version}`);
+        readyDetail = `Python ${msg.version}`;
+        setPhase("ready", readyDetail);
         break;
       case "out":
         pending.get(msg.id)?.handlers.onOutput(msg.stream, msg.text);
@@ -71,7 +83,7 @@ function spawn(): Worker {
       case "done": {
         const entry = pending.get(msg.id);
         pending.delete(msg.id);
-        setPhase("ready", detail);
+        setPhase("ready", readyDetail);
         entry?.resolve({
           ok: msg.ok,
           error: msg.error,
@@ -82,16 +94,19 @@ function spawn(): Worker {
       }
       case "fatal":
         setPhase("error", msg.error);
-        for (const [, entry] of pending) {
-          entry.resolve({ ok: false, error: msg.error, elapsed: 0 });
-        }
-        pending.clear();
+        settleAll({ ok: false, error: msg.error, elapsed: 0 });
         break;
     }
   };
 
   w.onerror = (event) => {
-    setPhase("error", event.message || "The Python worker failed to start.");
+    // The worker is gone or in an unknown state. Drop it, so the next Run boots
+    // a fresh one, and settle whatever was waiting on it.
+    const message = event.message || "The Python worker failed to start.";
+    w.terminate();
+    if (worker === w) worker = null;
+    setPhase("error", message);
+    settleAll({ ok: false, error: message, elapsed: 0 });
   };
 
   return w;
@@ -128,12 +143,7 @@ export function stop(): void {
   if (!worker) return;
   worker.terminate();
   worker = null;
-  for (const [, entry] of pending) {
-    entry.resolve({ ok: false, error: "Execution stopped.", elapsed: 0 });
-  }
-  pending.clear();
+  settleAll({ ok: false, stopped: true, elapsed: 0 });
   setPhase("idle", "");
   preload();
 }
-
-export const getPhase = () => ({ phase, detail });

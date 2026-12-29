@@ -167,12 +167,21 @@ function wireStdin(pyodide, raw) {
   );
 }
 
-const clean = (error) =>
-  String(error?.message ?? error)
-    .split("\n")
-    .filter((line) => !/File "\/lib\/python3|pyodide\/_pyodide|importlib\._bootstrap/.test(line))
-    .join("\n")
-    .trim();
+const INTERNAL_FRAME = /File "\/lib\/python3|pyodide\/_pyodide|importlib\._bootstrap/;
+
+/** Mirrors cleanTraceback() in public/pyodide-worker.js. */
+function clean(error) {
+  const kept = [];
+  let hidden = false;
+  for (const line of String(error?.message ?? error).split("\n")) {
+    // A frame is its `File` line plus the indented source lines under it, so
+    // both have to go; text flush left (the exception itself) ends a frame.
+    if (/^\s*File "/.test(line)) hidden = INTERNAL_FRAME.test(line);
+    else if (!/^\s/.test(line)) hidden = false;
+    if (!hidden) kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
 
 /**
  * The exception class a traceback ends with.
@@ -281,6 +290,15 @@ async function main() {
     stderr: () => {},
   });
   await pyodide.runPythonAsync("import sys; sys.setrecursionlimit(2000)");
+
+  // Verifying one release while readers run another proves nothing.
+  const worker = await readFile(join(ROOT, "public/pyodide-worker.js"), "utf8");
+  const shipped = /PYODIDE_VERSION = "([^"]+)"/.exec(worker)?.[1];
+  if (shipped !== pyodide.version) {
+    console.error(`\n✗ the site loads Pyodide ${shipped}, but this is ${pyodide.version} — update public/pyodide-worker.js.`);
+    process.exitCode = 1;
+    return;
+  }
   console.log(`Python ${pyodide.version}\n`);
 
   let blockCount = 0;
