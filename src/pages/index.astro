@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import CodeRunner from "../components/CodeRunner.tsx";
 import ProgressRing from "../components/ProgressRing.tsx";
+import ResumeLink from "../components/ResumeLink.tsx";
 import { MODULES, LEVELS } from "../lib/curriculum";
 import { allLessons, lessonsByModule } from "../lib/lessons";
 import { lessonHref, withBase, SITE } from "../lib/paths";
@@ -10,7 +11,7 @@ import { MODULE_ICONS, ChevronRight, Bolt, Lock, Check } from "../components/ico
 const lessons = await allLessons();
 const grouped = await lessonsByModule();
 const allSlugs = lessons.map((l) => l.id);
-const first = lessons[0];
+const resumeLessons = lessons.map((l) => ({ id: l.id, title: l.data.title, href: lessonHref(l.id) }));
 
 const HERO_CODE = `# This is real Python, running in your browser.
 # Edit anything, then press Run.
@@ -68,17 +69,7 @@ const PILLARS = [
         </p>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
-          {
-            first && (
-              <a
-                href={lessonHref(first.id)}
-                class="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold transition-transform active:scale-95"
-                style="background: var(--accent); color: var(--accent-contrast)"
-              >
-                Start with lesson 1 <ChevronRight width={16} height={16} />
-              </a>
-            )
-          }
+          <ResumeLink client:load lessons={resumeLessons} />
           <a
             href={withBase("/curriculum")}
             class="inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-[15px] font-semibold"

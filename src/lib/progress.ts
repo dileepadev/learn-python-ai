@@ -55,10 +55,6 @@ export function markVisited(slug: string): void {
   write({ ...current, lastVisited: slug });
 }
 
-export function reset(): void {
-  write({ completed: [] });
-}
-
 export function onChange(listener: (p: Progress) => void): () => void {
   const handler = () => listener(read());
   window.addEventListener("lpai:progress", handler);
