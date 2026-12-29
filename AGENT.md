@@ -14,10 +14,9 @@ aimed at AI engineering. Lessons are MDX documents whose code blocks run real CP
 reader's browser via Pyodide. There is no backend, no account and no server-side execution.
 
 - Live site: <https://dileepadev.github.io/learn-python-ai>
-- Roadmap, release criteria and open work: [issue #2](https://github.com/dileepadev/learn-python-ai/issues/2)
-- Per [VERSIONING.md](VERSIONING.md), releases stay on `0.x` until the project is stable.
-  `v0.2.0` completed all eight curriculum modules; **`v1.0.0` ships once the remaining pre-1.0
-  work is done.**
+- Roadmap and release history: [issue #2](https://github.com/dileepadev/learn-python-ai/issues/2)
+- Per [VERSIONING.md](VERSIONING.md), `v0.2.0` completed all eight curriculum modules and
+  **`v1.0.0` is the first stable release.**
 
 ### Principles that decide arguments
 
@@ -183,6 +182,9 @@ The three that agents most often get wrong:
 - **`input()` cannot block.** WebAssembly needs `SharedArrayBuffer` for that, which GitHub Pages
   cannot enable (it requires COOP/COEP headers). Lessons supply stdin up front via the editor's
   Stdin panel.
+- **The Pyodide version is pinned twice**, in `package.json` and `public/pyodide-worker.js`. Bump
+  them together; `npm run verify` fails if they differ.
+- **`is:inline` scripts ship verbatim.** Write plain JavaScript in them, never `` {`…`} ``.
 - **Running code cannot be interrupted**, for the same reason. Stop terminates the worker and
   boots a fresh one.
 - **No sockets, threads, subprocesses or real filesystem** in the browser sandbox. Lessons that
@@ -209,6 +211,7 @@ so they cannot drift.
 | File | Read by |
 | --- | --- |
 | `AGENT.md` | **Canonical.** Zed, Amp, and anything told to read it |
+| `AGENTS.md` | Cursor, Antigravity, Codex, Copilot coding agent, Jules |
 | `CLAUDE.md` | Claude Code (imports this file with `@AGENT.md`) |
 | `.github/copilot-instructions.md` | GitHub Copilot in VS Code and JetBrains |
 | `.cursor/rules/project.mdc` | Cursor (always applied) |
