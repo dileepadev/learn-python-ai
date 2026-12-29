@@ -10,7 +10,7 @@
  *   out: {type:"status"|"ready"|"out"|"figure"|"done"|"fatal", ...}
  */
 
-const PYODIDE_VERSION = "314.0.6";
+const PYODIDE_VERSION = "314.0.8";
 const CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 let pyodide = null;
