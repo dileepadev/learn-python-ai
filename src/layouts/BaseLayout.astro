@@ -50,14 +50,27 @@ const ogImage = new URL(withBase(image), Astro.site);
 
     {
       /* Cache the Python runtime so a second visit boots without the download.
-         Production only: a worker in front of the dev server breaks HMR. */
+         Production only: a worker in front of the dev server breaks HMR.
+         An is:inline script is emitted verbatim, so its body must be plain
+         JavaScript — wrapping it in {`…`} ships a string that never runs. */
       import.meta.env.PROD && (
         <script is:inline define:vars={{ swUrl: withBase("/sw.js"), swScope: withBase("/") }}>
-          {`if ("serviceWorker" in navigator) {
+          if ("serviceWorker" in navigator) {
             addEventListener("load", () => {
+              const firstVisit = !navigator.serviceWorker.controller;
               navigator.serviceWorker.register(swUrl, { scope: swScope }).catch(() => {});
+              // This page loaded before the worker existed, so tell it what to
+              // keep; otherwise only a second visit would work offline. Observed
+              // rather than read once: some files are still arriving.
+              if (firstVisit) navigator.serviceWorker.ready.then((registration) => {
+                const page = location.href.split("#")[0];
+                const keep = (urls) => registration.active.postMessage({ type: "keep", page, urls });
+                keep([page]);
+                new PerformanceObserver((list) => keep(list.getEntries().map((entry) => entry.name)))
+                  .observe({ type: "resource", buffered: true });
+              });
             });
-          }`}
+          }
         </script>
       )
     }
