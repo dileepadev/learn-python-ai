@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor";
 import { preload, run, stop, subscribe, type RunResult, type RuntimePhase } from "../lib/python-runtime";
+import { useModKey } from "../lib/platform";
 import { Play, Stop, Reset, Copy, Check, Cross, Terminal, ChevronDown, Lightbulb } from "./icons";
 
 interface Line {
@@ -63,6 +64,8 @@ export default function CodeRunner({
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
 
+  const modKey = useModKey();
+
   const storageKey = `lpai:code:${id}`;
 
   // --- editor lifecycle -----------------------------------------------------
@@ -81,6 +84,7 @@ export default function CodeRunner({
     view.current = createEditor(host.current, {
       doc: initial,
       readOnly: !editable,
+      label: label ?? (exercise ? "Exercise code editor" : "Python code editor"),
       onChange: (value) => {
         source.current = value;
         try {
@@ -152,6 +156,7 @@ export default function CodeRunner({
     );
 
     if (frame) cancelAnimationFrame(frame);
+    if (outcome.stopped) buffer.push({ stream: "meta", text: "— stopped —" });
     setLines([...buffer]);
     setResult(outcome);
     setRunning(false);
@@ -159,12 +164,6 @@ export default function CodeRunner({
 
   const runRef = useRef(doRun);
   runRef.current = doRun;
-
-  const handleStop = () => {
-    stop();
-    setRunning(false);
-    setLines((prev) => [...prev, { stream: "meta", text: "— stopped —" }]);
-  };
 
   const replaceDoc = (next: string) => {
     const v = view.current;
@@ -210,7 +209,7 @@ export default function CodeRunner({
   return (
     <div
       className="my-6 overflow-hidden rounded-xl2 border shadow-sm"
-      style={{ background: "var(--bg-elevated)", borderColor: passed ? "color-mix(in oklab, #22c55e 45%, var(--border))" : "var(--border)" }}
+      style={{ background: "var(--bg-elevated)", borderColor: passed ? "color-mix(in oklab, var(--ok) 45%, var(--border))" : "var(--border)" }}
     >
       {/* Toolbar */}
       <div
@@ -236,9 +235,9 @@ export default function CodeRunner({
 
         {running ? (
           <button
-            onClick={handleStop}
+            onClick={stop}
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors"
-            style={{ background: "#dc2626" }}
+            style={{ background: "var(--stop)" }}
           >
             <Stop /> Stop
           </button>
@@ -249,8 +248,8 @@ export default function CodeRunner({
             style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
           >
             <Play /> Run
-            <kbd className="ml-1 hidden rounded px-1 py-px text-[10px] opacity-70 sm:inline" style={{ background: "color-mix(in oklab, currentColor 18%, transparent)" }}>
-              ⌘↵
+            <kbd className="ml-1 hidden rounded px-1 py-px text-[10px] sm:inline" style={{ border: "1px solid currentColor" }}>
+              {modKey}↵
             </kbd>
           </button>
         )}
@@ -264,6 +263,7 @@ export default function CodeRunner({
         <div className="border-t" style={{ borderColor: "var(--border)" }}>
           <button
             onClick={() => setShowStdin((v) => !v)}
+            aria-expanded={showStdin}
             className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium transition-colors"
             style={{ color: "var(--text-faint)" }}
           >
@@ -276,6 +276,7 @@ export default function CodeRunner({
               onChange={(e) => setStdin(e.target.value)}
               spellCheck={false}
               rows={3}
+              aria-label="Standard input, one line per input() call"
               placeholder="One value per line, read in order by input()"
               className="w-full resize-y px-3 pb-2 font-mono text-[13px] outline-none"
               style={{ background: "transparent", color: "var(--text)" }}
@@ -289,29 +290,31 @@ export default function CodeRunner({
         <div className="border-t" style={{ borderColor: "var(--border)", background: "var(--code-bg)" }}>
           <div className="flex items-center justify-between px-3 pt-2 text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--text-faint)" }}>
             <span>Output</span>
-            {result && <span>{result.elapsed} ms</span>}
+            {result && !result.stopped && <span>{result.elapsed} ms</span>}
           </div>
-          <pre className="max-h-80 overflow-auto px-3 pb-3 pt-1 font-mono text-[12.5px] leading-relaxed">
-            {lines.map((line, i) => (
-              <span
-                key={i}
-                style={{
-                  color:
-                    line.stream === "stderr" ? "#f87171" : line.stream === "meta" ? "var(--text-faint)" : "var(--text)",
-                }}
-              >
-                {line.text}
-              </span>
-            ))}
-            {result?.ok === false && result.error && (
-              <span style={{ color: "#f87171" }}>{result.error}</span>
-            )}
-            {lines.length === 0 && figures.length === 0 && result?.ok && !result.error && (
-              <span style={{ color: "var(--text-faint)" }}>
-                Ran cleanly with no output. Add a <code>print(...)</code> to see a value.
-              </span>
-            )}
-          </pre>
+          {(lines.length > 0 || figures.length === 0 || result?.error) && (
+            <pre className="max-h-80 overflow-auto px-3 pb-3 pt-1 font-mono text-[12.5px] leading-relaxed">
+              {lines.map((line, i) => (
+                <span
+                  key={i}
+                  style={{
+                    color:
+                      line.stream === "stderr" ? "var(--bad)" : line.stream === "meta" ? "var(--text-faint)" : "var(--text)",
+                  }}
+                >
+                  {line.text}
+                </span>
+              ))}
+              {result?.ok === false && result.error && (
+                <span style={{ color: "var(--bad)" }}>{result.error}</span>
+              )}
+              {lines.length === 0 && figures.length === 0 && result?.ok && !result.error && (
+                <span style={{ color: "var(--text-faint)" }}>
+                  Ran cleanly with no output. Add a <code>print(...)</code> to see a value.
+                </span>
+              )}
+            </pre>
+          )}
 
           {/* matplotlib figures, drawn transparent so the page shows through */}
           {figures.map((src, i) => (
@@ -328,25 +331,26 @@ export default function CodeRunner({
       )}
 
       {/* Exercise verdict */}
-      {exercise && result && (
+      {exercise && result && !result.stopped && (
         <div
+          role="status"
           className="flex items-start gap-2 border-t px-3 py-2.5 text-[13px]"
           style={{
             borderColor: "var(--border)",
             background: passed
-              ? "color-mix(in oklab, #22c55e 12%, transparent)"
-              : "color-mix(in oklab, #ef4444 10%, transparent)",
+              ? "color-mix(in oklab, var(--ok) 12%, transparent)"
+              : "color-mix(in oklab, var(--bad) 10%, transparent)",
           }}
         >
-          <span className="mt-0.5" style={{ color: passed ? "#16a34a" : "#dc2626" }}>
+          <span className="mt-0.5" style={{ color: passed ? "var(--ok)" : "var(--bad)" }}>
             {passed ? <Check /> : <Cross />}
           </span>
           <div className="min-w-0 flex-1">
             {passed ? (
-              <strong style={{ color: "#16a34a" }}>Correct — all checks passed.</strong>
+              <strong style={{ color: "var(--ok)" }}>Correct — all checks passed.</strong>
             ) : (
               <>
-                <strong style={{ color: "#dc2626" }}>Not quite yet.</strong>{" "}
+                <strong style={{ color: "var(--bad)" }}>Not quite yet.</strong>{" "}
                 <span style={{ color: "var(--text-muted)" }}>
                   {failed ? "A check failed:" : "Your code raised an error before the checks could run."}
                 </span>
@@ -409,7 +413,7 @@ function IconButton({ children, ...props }: React.ButtonHTMLAttributes<HTMLButto
 }
 
 function StatusDot({ tone, text }: { tone: "idle" | "busy" | "ok" | "bad"; text: string }) {
-  const color = { idle: "var(--text-faint)", busy: "#f59e0b", ok: "#22c55e", bad: "#ef4444" }[tone];
+  const color = { idle: "var(--text-faint)", busy: "var(--warn)", ok: "var(--ok)", bad: "var(--bad)" }[tone];
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px] font-normal" style={{ color: "var(--text-faint)" }}>
       <span

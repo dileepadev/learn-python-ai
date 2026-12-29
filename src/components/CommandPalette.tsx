@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchEntry } from "../lib/search";
+import { useModKey } from "../lib/platform";
 import { Search } from "./icons";
 
 interface Hit {
@@ -76,6 +77,7 @@ function scoreEntry(entry: SearchEntry, words: string[]): number | null {
 }
 
 export default function CommandPalette({ entries }: { entries: SearchEntry[] }) {
+  const modKey = useModKey();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [fullText, setFullText] = useState<Hit[]>([]);
@@ -230,15 +232,15 @@ export default function CommandPalette({ entries }: { entries: SearchEntry[] }) 
         onClick={show}
         className="hover-nav flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]"
         style={{ borderColor: "var(--border-strong)", color: "var(--text-faint)" }}
-        aria-label="Search lessons"
       >
         <Search width={14} height={14} />
-        <span className="hidden md:inline">Search</span>
+        <span className="sr-only md:not-sr-only">Search</span>
         <kbd
+          aria-hidden="true"
           className="ml-1 hidden rounded px-1 py-px text-[10px] md:inline"
           style={{ background: "var(--bg-sunken)", color: "var(--text-faint)" }}
         >
-          ⌘K
+          {modKey}K
         </kbd>
       </button>
 
