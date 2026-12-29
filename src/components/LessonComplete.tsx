@@ -23,7 +23,7 @@ export default function LessonComplete({ slug, nextHref, nextTitle }: { slug: st
         className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-transform active:scale-95"
         style={
           done
-            ? { background: "color-mix(in oklab, #22c55e 16%, transparent)", color: "#16a34a", border: "1px solid color-mix(in oklab, #22c55e 45%, transparent)" }
+            ? { background: "color-mix(in oklab, var(--ok) 16%, transparent)", color: "var(--ok)", border: "1px solid color-mix(in oklab, var(--ok) 45%, transparent)" }
             : { background: "var(--accent)", color: "var(--accent-contrast)", border: "1px solid transparent" }
         }
       >
