@@ -10,6 +10,8 @@
  *   out: {type:"status"|"ready"|"out"|"figure"|"done"|"fatal", ...}
  */
 
+// Must match the `pyodide` version in package-lock.json, which is what the
+// lessons are verified against; `npm run verify` fails if the two differ.
 const PYODIDE_VERSION = "314.0.8";
 const CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
@@ -157,20 +159,41 @@ async function emitFigures() {
   }
 }
 
+const INTERNAL_FRAME = /File "\/lib\/python3|pyodide\/_pyodide|importlib\._bootstrap/;
+
 /**
  * Strip the interpreter's own frames so a NameError points at line 3 of the
  * learner's file, not line 3 of Pyodide's internals.
  */
 function cleanTraceback(message) {
-  return String(message)
-    .split("\n")
-    .filter((line) => !/File "\/lib\/python3|pyodide\/_pyodide|importlib\._bootstrap/.test(line))
-    .join("\n")
-    .trim();
+  const kept = [];
+  let hidden = false;
+  for (const line of String(message).split("\n")) {
+    // A frame is its `File` line plus the indented source lines under it, so
+    // both have to go; text flush left (the exception itself) ends a frame.
+    if (/^\s*File "/.test(line)) hidden = INTERNAL_FRAME.test(line);
+    else if (!/^\s/.test(line)) hidden = false;
+    if (!hidden) kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
+/**
+ * A failed check shows the message its author wrote, and nothing else: the
+ * traceback above it points into the checks, which the reader cannot see.
+ */
+function checkMessage(err) {
+  const text = cleanTraceback(err?.message ?? err);
+  return /(?:^|\n)AssertionError: ([\s\S]+)$/.exec(text)?.[1] ?? text;
 }
 
 async function run({ id, code, stdin, tests }) {
-  await ensureBooted();
+  try {
+    await ensureBooted();
+  } catch {
+    // boot() has already reported the failure, which settles every pending run.
+    return;
+  }
   activeId = id;
   captured = tests ? [] : null;
   const started = performance.now();
@@ -215,7 +238,7 @@ async function run({ id, code, stdin, tests }) {
         await pyodide.runPythonAsync(tests, { globals, filename: "<checks>" });
         testsPassed = { ok: true };
       } catch (err) {
-        testsPassed = { ok: false, error: cleanTraceback(err?.message ?? err) };
+        testsPassed = { ok: false, error: checkMessage(err) };
       }
     }
 
@@ -244,8 +267,16 @@ async function run({ id, code, stdin, tests }) {
   }
 }
 
+/**
+ * Runs queue behind one another. Every editor on the page shares this
+ * interpreter, and a run pauses while it fetches packages; without the queue a
+ * second Run started in that gap would take over `activeId`, `captured` and
+ * stdin, and the first program's output would land under the wrong editor.
+ */
+let queue = Promise.resolve();
+
 self.onmessage = (event) => {
   const msg = event.data;
   if (msg?.type === "boot") ensureBooted().catch(() => {});
-  else if (msg?.type === "run") run(msg);
+  else if (msg?.type === "run") queue = queue.then(() => run(msg));
 };
