@@ -133,7 +133,7 @@ index = embed(CORPUS)
 
 def dense_search(query, k=3):
     scores = index @ embed([query])[0]
-    order = np.argsort(scores)[::-1][:k]
+    order = np.argsort(-scores, kind="stable")[:k]
     return [(int(i), round(float(scores[i]), 4)) for i in order]
 
 # Keyword side.
@@ -170,7 +170,7 @@ class BM25:
 
 bm25 = BM25(CORPUS)
 
-for query in ["E4021", "how do I break a document into pieces"]:
+for query in ["E4021", "how should I break up a long document"]:
     print(f"query: {query!r}")
     print("  dense: ", [(i, s) for i, s in dense_search(query)])
     print("  bm25:  ", [(i, s) for i, s in bm25.search(query)])
@@ -178,15 +178,16 @@ for query in ["E4021", "how do I break a document into pieces"]:
     print(f"  bm25 top:  {CORPUS[bm25.search(query)[0][0]][:60]}")
     print()`} />
 
-The first query is a bare identifier: BM25 finds it because `E4021` is rare, and the dense side has
-almost nothing to work with. The second is a paraphrase sharing barely a word with its answer —
-where dense retrieval is supposed to shine, and where a lexical method struggles.
+The first query is a bare identifier, and BM25 finds it because `E4021` is rare. The second is a
+paraphrase. Its answer is the last document, "Splitting text into pieces…", but the two share no
+useful word. BM25 latches on to the word "a" and returns the error message instead. The stand-in
+scores zero for everything, so its order means nothing.
 
 <Callout type="warning">
-Our dense stand-in is TF-IDF, which is itself lexical, so it cannot really demonstrate the
-paraphrase win. With a trained embedding model, "how do I break a document into pieces" retrieves
-the chunking passage comfortably. Take the *shape* of the argument from this lesson and measure
-the magnitude on your own corpus.
+Our dense stand-in is TF-IDF, which also matches words, so it behaves like the keyword side in both
+queries. A trained embedding model is the opposite. It places "break up a long document" close to
+"splitting text into pieces", and it is weak on `E4021`, a string it has probably never seen. Take
+the *shape* of the argument from this lesson and measure the size of the effect on your own corpus.
 </Callout>
 
 ## Reciprocal rank fusion
@@ -215,9 +216,10 @@ for identifier, score in reciprocal_rank_fusion([dense_ranking, keyword_ranking]
         where.append(f"keyword#{keyword_ranking.index(identifier) + 1}")
     print(f"{identifier:>5} {score:>10.5f}  {', '.join(where)}")`} />
 
-`c7` wins: third for the dense retriever, first for the keyword one, and the only document both
-rate highly. That is exactly the behaviour you want — agreement between two different methods is
-strong evidence.
+`c7` wins: third for the dense retriever and first for the keyword one. `c1` is close behind,
+because both retrievers found it too. Anything only one of them found comes after that — even `c3`,
+the dense retriever's first choice. That is the behaviour you want: agreement between two different
+methods is strong evidence.
 
 The constant `k` controls how much a top rank dominates:
 
@@ -228,16 +230,16 @@ The constant `k` controls how much a top rank dominates:
             scores[identifier] = scores.get(identifier, 0.0) + 1.0 / (k + rank)
     return sorted(scores.items(), key=lambda p: p[1], reverse=True)
 
-dense = ["a", "b", "c"]
-keyword = ["c", "b", "a"]
+# "both" is only fourth, but in both lists. "a" and "x" each win one list.
+dense = ["a", "b", "c", "both"]
+keyword = ["x", "y", "z", "both"]
 
 for k in [1, 10, 60, 200]:
     order = [identifier for identifier, _ in rrf_scores([dense, keyword], k)]
-    print(f"k={k:>3}  {order}")
+    print(f"k={k:>3}  {order[:3]}")`} />
 
-print()
-print("Small k lets a single first place dominate; large k flattens towards consensus.")
-print("60 is the conventional default and rarely needs tuning.")`} />
+With `k=1`, a single first place beats being fourth in both lists. From `k=10` upwards, agreement
+wins. 60 is the conventional default and rarely needs tuning.
 
 ## Weighted score fusion
 

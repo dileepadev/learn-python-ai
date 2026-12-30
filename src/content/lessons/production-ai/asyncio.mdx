@@ -152,7 +152,7 @@ async def flaky(n):
 try:
     await asyncio.gather(*(flaky(n) for n in range(6)))
 except ValueError as error:
-    print("gather raised:", error, "— and the other five results are gone")
+    print("gather raised:", error, "— and the other results are gone")
 
 print()
 
@@ -165,6 +165,33 @@ for position, error in failed:
     print(f"failed:    item {position}: {type(error).__name__}: {error}")`} />
 
 For a batch job that is almost always what you want: finish everything, then report what failed.
+
+Sometimes you want the opposite: the calls belong together, and if one fails the rest are pointless.
+That is a `TaskGroup`. One failure cancels the others, and nothing is left running in the background:
+
+<Run id="prod-async-10" code={`import asyncio
+
+async def fetch(name, seconds, fail=False):
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        print(f"  {name}: cancelled")
+        raise
+    if fail:
+        raise ValueError(f"{name} is unavailable")
+    print(f"  {name}: done")
+    return name
+
+try:
+    async with asyncio.TaskGroup() as group:
+        profile = group.create_task(fetch("profile", 0.01))
+        orders = group.create_task(fetch("orders", 0.03, fail=True))
+        history = group.create_task(fetch("history", 0.50))
+except* ValueError as errors:
+    print("stopped:", *errors.exceptions)`} />
+
+`except*` is needed because several tasks can fail at once, so the group raises an `ExceptionGroup`.
+When every task succeeds, read each answer with `profile.result()` after the block.
 
 <Run id="prod-async-6" code={`import asyncio
 from dataclasses import dataclass
@@ -253,38 +280,39 @@ One synchronous call blocks *everything*, because there is only one thread:
 
 <Run id="prod-async-9" code={`import asyncio, time
 
-async def ticker(name, ticks=4):
+async def ticker(started, ticks=4):
     for tick in range(ticks):
         await asyncio.sleep(0.02)
-        print(f"  {name} tick {tick}")
+        print(f"  {(time.perf_counter() - started) * 1000:5.0f} ms  tick {tick}")
 
-async def blocking_work():
-    time.sleep(0.12)                 # the wrong sleep: blocks the whole loop
-    print("  blocking work done")
+async def blocking_work(started):
+    while time.perf_counter() - started < 0.12:
+        pass                         # busy, and never awaits: the loop is stuck
+    print(f"  {(time.perf_counter() - started) * 1000:5.0f} ms  blocking work done")
 
-async def cooperative_work():
+async def cooperative_work(started):
     await asyncio.sleep(0.12)        # yields, so other tasks run
-    print("  cooperative work done")
+    print(f"  {(time.perf_counter() - started) * 1000:5.0f} ms  cooperative work done")
 
-print("with a blocking call:")
-await asyncio.gather(ticker("tick"), blocking_work())
-
-print()
-print("with an awaited call:")
-await asyncio.gather(ticker("tick"), cooperative_work())`} />
+for label, work in [("a blocking call", blocking_work), ("an awaited call", cooperative_work)]:
+    print(f"with {label}:")
+    started = time.perf_counter()
+    await asyncio.gather(ticker(started), work(started))
+    print()`} />
 
 In the first run every tick is stuck behind the blocking call. The rule: inside `async def`, never
-call anything that waits without `await`. If you must — a synchronous SDK, a CPU-heavy function —
-push it to a thread:
+call anything slow without `await`. If a library only offers a synchronous call that waits, push it to
+a thread, and the loop stays free:
 
 ```python
 import asyncio
+from pathlib import Path
 
-def parse_huge_file(path):          # synchronous, CPU-heavy
-    ...
-
-result = await asyncio.to_thread(parse_huge_file, "corpus.jsonl")
+text = await asyncio.to_thread(Path("corpus.jsonl").read_text, encoding="utf-8")
 ```
+
+A thread helps with waiting, not with computing. Heavy pure-Python work in a thread still competes for
+the same interpreter, so run that in a separate process with `ProcessPoolExecutor`.
 
 ## The shape in a real script
 
@@ -297,8 +325,8 @@ async def answer(question: str, semaphore: asyncio.Semaphore) -> str:
     async with semaphore:
         async with asyncio.timeout(60):
             response = await client.messages.create(
-                model="claude-opus-5",
-                max_tokens=1024,
+                model="claude-opus-5-6",
+                max_tokens=16000,
                 messages=[{"role": "user", "content": question}],
             )
         return "".join(b.text for b in response.content if b.type == "text")

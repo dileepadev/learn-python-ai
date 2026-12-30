@@ -54,9 +54,10 @@ print("dtype: ", raw["started"].dtype)`} />
 
 <Callout type="warning">
 Always pass a `format` when you know it, and `utc=True` when the data is UTC. Without a format,
-pandas infers one from the first rows — and a file where the first thousand dates are
-unambiguous and the thousand-and-first is `03/04/2026` will be parsed two different ways in two
-different runs.
+pandas guesses one from the first value and applies it to the whole column. If that value is
+`03/04/2026`, pandas reads it as 4 March, not 3 April. A later `25/04/2026` then raises an error if
+you are lucky; if every day in the file is 12 or lower, all the dates are wrong and nothing
+complains.
 </Callout>
 
 Setting the timestamp as the index unlocks the time-aware behaviour:
@@ -198,12 +199,12 @@ daily = pd.DataFrame(
 daily["yesterday"] = daily["cost_usd"].shift(1)
 daily["change"] = daily["cost_usd"].diff()
 daily["pct_change"] = (daily["cost_usd"].pct_change() * 100).round(1)
-daily["vs_7d_mean"] = (daily["cost_usd"] / daily["cost_usd"].expanding().mean()).round(2)
+daily["vs_mean_so_far"] = (daily["cost_usd"] / daily["cost_usd"].expanding().mean()).round(2)
 
 print(daily)
 print()
 spike = daily[daily["pct_change"] > 50]
-print("days that more than 50% above the day before:")
+print("days more than 50% above the day before:")
 print(spike[["cost_usd", "pct_change"]])`} />
 
 <Callout type="ai" title="Why this matters for AI">

@@ -184,8 +184,11 @@ print(embed.cache_info())`} />
 unbounded, so the cache cannot grow forever.
 
 <Callout type="warning">
-A cached function must be **pure** and its arguments **hashable**. Caching something that reads a
-file or calls an API freezes the first answer forever, and a list argument raises `TypeError`.
+A cached function must be **pure** — same input, same answer — and its arguments **hashable**; a
+list argument raises `TypeError`. An embedding qualifies, because the same text and the same model
+give the same vector. Reading a file that changes, or asking a model a question, does not: you
+would freeze the first answer forever. Every caller also gets the *same* returned object, so do
+not modify a cached list in place.
 </Callout>
 
 ## Context managers

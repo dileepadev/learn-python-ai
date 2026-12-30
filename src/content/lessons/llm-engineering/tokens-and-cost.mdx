@@ -27,7 +27,7 @@ import anthropic
 client = anthropic.Anthropic()
 
 count = client.messages.count_tokens(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     system=SYSTEM_PROMPT,
     messages=[{"role": "user", "content": document}],
 )
@@ -35,16 +35,16 @@ print(count.input_tokens)
 ```
 
 <Callout type="warning">
-Do not use `tiktoken`. It is OpenAI's tokeniser and it undercounts Claude tokens by roughly
-15-20% on ordinary prose, and by considerably more on code or non-English text. An estimate from
-the wrong tokeniser is not a rough estimate, it is a wrong one — and it is wrong in the direction
-that makes you overrun a context window in production.
+Do not use `tiktoken`. It is OpenAI's tokeniser. It undercounts Claude tokens on ordinary prose, and
+by even more on code or non-English text. An estimate from the wrong tokeniser is not a rough
+estimate, it is a wrong one — and it is wrong in the direction that makes you overrun a context
+window in production. Counts differ between Claude models too, so pass the model you will call.
 </Callout>
 
 A rough local estimate is fine for a sanity check, as long as you know it is rough:
 
 <Run id="llm-cost-1" code={`def rough_tokens(text):
-    """About four characters per token for English prose. A sanity check, not a budget."""
+    """Four characters per token, a common rule of thumb. Newer models often use more tokens."""
     return max(1, len(text) // 4)
 
 samples = {
@@ -69,7 +69,7 @@ FIELDS = [
     ("input_tokens", "Uncached input. Full price."),
     ("output_tokens", "What the model produced. About five times the input rate."),
     ("cache_creation_input_tokens", "Written to the cache this call. About 1.25x the input rate."),
-    ("cache_read_input_tokens", "Served from the cache. About 0.1x the input rate."),
+    ("cache_read_input_tokens", "Served from the cache. 0.05x the input rate on Opus 5.6."),
 ]
 
 for field, meaning in FIELDS:
@@ -77,14 +77,14 @@ for field, meaning in FIELDS:
 
 print()
 
-RATES = {"input": 5.00, "output": 25.00}
+RATES = {"input": 4.00, "output": 20.00}      # Claude Opus 5.6, December 2026
 
 def cost(usage):
     return (
         usage.input_tokens * RATES["input"]
         + usage.output_tokens * RATES["output"]
         + usage.cache_creation_input_tokens * RATES["input"] * 1.25
-        + usage.cache_read_input_tokens * RATES["input"] * 0.10
+        + usage.cache_read_input_tokens * RATES["input"] * 0.05
     ) / 1_000_000
 
 first = SimpleNamespace(input_tokens=200, output_tokens=300,
@@ -99,6 +99,9 @@ print(f"every later call, reading it:  {cost(later):.5f}")
 print(f"the same call with no caching: {cost(uncached):.5f}")
 print()
 print(f"saving per cached call: {(cost(uncached) - cost(later)) / cost(uncached):.1%}")`} />
+
+The discount for a cache read depends on the model: 0.05x the input rate on Claude Opus 5.6 and
+Sonnet 5.6, and 0.1x on Claude Haiku 5.5. Look it up on the pricing page rather than assuming.
 
 ## How caching works
 
@@ -141,7 +144,7 @@ On your own machine, the simplest form caches the last cacheable block automatic
 
 ```python
 response = client.messages.create(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     cache_control={"type": "ephemeral"},        # cache the last cacheable block
     system=LARGE_STABLE_SYSTEM_PROMPT,
@@ -153,7 +156,7 @@ Or place breakpoints yourself, when you want the boundary in a specific spot:
 
 ```python
 response = client.messages.create(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     system=[
         {"type": "text", "text": STABLE_INSTRUCTIONS},
@@ -286,7 +289,7 @@ The batch path is worth knowing, because half price for no quality change is unu
 
 ```python
 batch = client.messages.batches.create(requests=[
-    {"custom_id": "q-1", "params": {"model": "claude-opus-5", "max_tokens": 1024,
+    {"custom_id": "q-1", "params": {"model": "claude-opus-5-6", "max_tokens": 16000,
                                     "messages": [{"role": "user", "content": "..."}]}},
     {"custom_id": "q-2", "params": {...}},
 ])
@@ -309,8 +312,8 @@ evaluations, backfills and bulk classification are all natural batch workloads.
 <Exercise
   id="llm-cost-ex1"
   title="Exercise 1"
-  brief="Write <code>break_even(prefix_tokens)</code>: how many requests before caching a prefix of that size is cheaper than not caching, given a write of 1.25x and a read of 0.1x."
-  code={`def break_even(prefix_tokens, write_multiplier=1.25, read_multiplier=0.10):
+  brief="Write <code>break_even(prefix_tokens)</code>: how many requests before caching a prefix of that size is cheaper than not caching, given a write of 1.25x and a read of 0.05x."
+  code={`def break_even(prefix_tokens, write_multiplier=1.25, read_multiplier=0.05):
     # Uncached: n requests each pay 1.0x for the prefix.
     # Cached:   the first pays write_multiplier, the rest pay read_multiplier.
     # Return the smallest n where cached total < uncached total.
@@ -321,7 +324,7 @@ evaluations, backfills and bulk classification are all natural batch workloads.
 for size in [1_000, 20_000]:
     print(size, "->", break_even(size))`}
   hint="Compare n * 1.0 against write_multiplier + (n - 1) * read_multiplier, increasing n from 1. The prefix size cancels out — which is itself worth noticing."
-  solution={`def break_even(prefix_tokens, write_multiplier=1.25, read_multiplier=0.10):
+  solution={`def break_even(prefix_tokens, write_multiplier=1.25, read_multiplier=0.05):
     n = 1
     while n < 10_000:
         uncached = n * 1.0
@@ -336,8 +339,8 @@ for size in [1_000, 20_000]:
     print(size, "->", break_even(size))`}
   tests={`result = break_even(20_000)
 assert result == 2, (
-    f"At 1.25x to write and 0.1x to read, two requests already beat two uncached ones "
-    f"(1.35 against 2.0). Got {result!r}."
+    f"At 1.25x to write and 0.05x to read, two requests already beat two uncached ones "
+    f"(1.30 against 2.0). Got {result!r}."
 )
 assert break_even(1_000) == 2, "The prefix size cancels out, so the answer is the same."
 
@@ -436,7 +439,8 @@ assert drifting[index:].startswith(" Today is"), "The divergence should point at
 ## Recap
 
 - Count tokens with `client.messages.count_tokens`, never with `tiktoken`.
-- `usage` has four fields: uncached input, output, cache writes (~1.25x) and cache reads (~0.1x).
+- `usage` has four fields: uncached input, output, cache writes (1.25x) and cache reads
+  (0.05x or 0.1x, depending on the model).
 - The cache is a prefix match over `tools -> system -> messages`. Stable content first, volatile
   content after the last breakpoint. At most four breakpoints, and a minimum prefix size below
   which nothing caches silently.

@@ -195,7 +195,7 @@ print("argpartition:", documents[top_partition], similarity[top_partition])`} />
 This is the last step of every vector search. You compute a similarity for each of N candidates,
 then take the best k. `argsort` costs O(N log N); `argpartition` costs O(N) and then sorts only k
 items. At N = 1,000,000 and k = 10 that is a real saving on every single query — and the pattern
-generalises: `logits.argmax()` picks the next token, `argsort` ranks eval results, and the indices
+generalises: `logits.argmax()` finds a model's most likely next token, `argsort` ranks eval results, and the indices
 you get back are what you use to look up the actual documents.
 </Callout>
 

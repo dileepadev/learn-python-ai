@@ -87,7 +87,7 @@ nothing to break the symmetry. Start them too large and the activations explode.
 rng = np.random.default_rng(0)
 X = rng.normal(size=(1000, 64))
 
-def forward_through(layers, scale_fn, depth=6, width=64):
+def forward_through(scale_fn, depth=6, width=64):
     activations = X
     sizes = []
     local = np.random.default_rng(0)
@@ -98,9 +98,9 @@ def forward_through(layers, scale_fn, depth=6, width=64):
     return sizes
 
 print("std of activations, layer by layer")
-print("too small (0.01):", np.round(forward_through(6, lambda n: 0.01), 6))
-print("too large (1.0): ", np.round(forward_through(6, lambda n: 1.0), 3))
-print("He (sqrt(2/n)):  ", np.round(forward_through(6, lambda n: np.sqrt(2 / n)), 3))`} />
+print("too small (0.01):", np.round(forward_through(lambda n: 0.01), 6))
+print("too large (1.0): ", np.round(forward_through(lambda n: 1.0), 3))
+print("He (sqrt(2/n)):  ", np.round(forward_through(lambda n: np.sqrt(2 / n)), 3))`} />
 
 He initialisation — a normal distribution scaled by the square root of 2 over the number of
 inputs — keeps the signal roughly the same size at every depth. That factor of 2 is there because
@@ -265,7 +265,7 @@ print(f"loss at the start: {history[0]:.4f}")
 print(f"loss at the end:   {history[-1]:.4f}")
 print(f"test accuracy:     {accuracy:.4f}")`} />
 
-Around 0.97 — from a linear model's 0.87, using forty lines and no framework.
+About 0.94, up from the linear model's 0.85, using forty lines and no framework.
 
 <Run id="ml-nn-7" code={`import matplotlib.pyplot as plt
 import numpy as np
@@ -330,16 +330,17 @@ axes[1].scatter(X_test[y_test == 1, 0], X_test[y_test == 1, 1], s=12)
 axes[1].set_title("Decision boundary")`} />
 
 <Callout type="ai" title="Why this matters for AI">
-Scale this up and it is a transformer. The pieces are identical — matrix multiplications,
-non-linearities between them, a softmax at the end, cross-entropy against the true next token,
-and gradients flowing back through the chain rule. What a framework adds is bookkeeping: it
-records the forward operations and replays them backwards so you never write `dZ1` by hand. It
-does not add any idea that is not in these forty lines.
+A language model is trained by this same loop: matrix multiplications with non-linearities between
+them, a softmax at the end, cross-entropy against the true next token, and gradients flowing back
+through the chain rule. A transformer adds new parts to the forward pass — attention, residual
+connections and normalisation — but it learns in exactly the way you just wrote. What a framework
+adds is bookkeeping: it records the forward operations and replays them backwards, so you never
+write `dZ1` by hand.
 </Callout>
 
 <Callout type="warning">
-ReLU's gradient is exactly zero for any unit whose input was negative. A unit that gets pushed
-firmly negative therefore receives no gradient ever again — a "dead" unit. Too high a learning
+ReLU's gradient is exactly zero whenever a unit's input is negative. A unit pushed so far that it is
+negative for *every* example receives no gradient ever again — a "dead" unit. Too high a learning
 rate can kill a large fraction of a layer in a few steps, which shows up as a loss that stops
 improving well short of where it should.
 </Callout>

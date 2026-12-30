@@ -1,6 +1,6 @@
 ---
 title: Selecting, filtering and assigning
-description: loc and iloc, boolean masks that read like sentences, and the chained-assignment mistake that silently does nothing.
+description: loc and iloc, boolean masks that read like sentences, and the chained-assignment mistake that never changes your data.
 module: data-wrangling
 order: 2
 level: intermediate
@@ -196,9 +196,9 @@ print(evaluations)`} />
 
 <Callout type="warning">
 Chained assignment never modifies the original frame — `df[mask]["col"] = value` writes into a
-temporary that is discarded immediately. Under pandas' copy-on-write behaviour this is
-consistently a no-op rather than a coin flip, which is better, but it is still silent. One
-`.loc[rows, column] = value` is always the right form.
+temporary that is discarded immediately. pandas 3 prints a `ChainedAssignmentError` warning when
+you do it, as you saw above, but the program carries on with the old values — and in a long log
+that warning is easy to miss. One `.loc[rows, column] = value` is always the right form.
 </Callout>
 
 ## where, mask and assign
@@ -232,8 +232,8 @@ print(summary)`} />
 Every claim about a model is a filtered slice: accuracy on hard questions, latency at the 95th
 percentile, failures where the prompt was over 4,000 tokens. Being able to express those slices
 directly is what lets you answer "where is it actually going wrong?" in one line instead of an
-afternoon. The chained-assignment trap matters here too — a labelling script that silently fails
-to write leaves you evaluating against data you think you fixed.
+afternoon. The chained-assignment trap matters here too — a labelling script that warns once, writes
+nothing and carries on leaves you evaluating against data you think you fixed.
 </Callout>
 
 ## Try it yourself
@@ -347,6 +347,6 @@ assert list(evaluations["question"]) == ["q1", "q2", "q3", "q4"], (
 - `isin`, `between` and the `.str` accessor cover most of what masks need.
 - `query("score > 0.7 and latency_ms < 400")` reads better for long conditions, and `@name`
   reaches a Python variable.
-- Assign with `df.loc[rows, column] = value`. Chained assignment writes to a temporary and is
-  silently lost.
+- Assign with `df.loc[rows, column] = value`. Chained assignment writes to a temporary, so
+  the change is lost and all you get is a warning.
 - `assign` returns a new frame, so derived columns chain readably.

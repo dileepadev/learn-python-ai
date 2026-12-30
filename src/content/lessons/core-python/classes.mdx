@@ -48,7 +48,9 @@ An attribute on the class is shared by every instance; an attribute on `self` be
 
     def __init__(self, index, top_k=None):
         self.index = index                          # instance attribute
-        self.top_k = top_k or Retriever.DEFAULT_TOP_K
+        if top_k is None:                           # not 'top_k or ...': 0 would be lost
+            top_k = Retriever.DEFAULT_TOP_K
+        self.top_k = top_k
         Retriever.created += 1
 
 a = Retriever({"a": 1})
@@ -147,7 +149,8 @@ you already hold:
 
     @property
     def cost_usd(self):
-        return self.input_tokens / 1_000_000 * 3 + self.output_tokens / 1_000_000 * 15
+        # $4 per million tokens in, $20 per million out
+        return (self.input_tokens * 4 + self.output_tokens * 20) / 1_000_000
 
 usage = Usage(412_000, 37_000)
 print(usage.total)                 # no parentheses — it looks like data
@@ -159,24 +162,24 @@ print(usage.total, f"{usage.cost_usd:.4f}")`} />
 A property can also validate on the way in:
 
 <Run id="cp-cls-6" code={`class Settings:
-    def __init__(self, temperature=1.0):
-        self.temperature = temperature        # goes through the setter below
+    def __init__(self, min_score=0.5):
+        self.min_score = min_score        # goes through the setter below
 
     @property
-    def temperature(self):
-        return self._temperature
+    def min_score(self):
+        return self._min_score
 
-    @temperature.setter
-    def temperature(self, value):
+    @min_score.setter
+    def min_score(self, value):
         if not 0.0 <= value <= 1.0:
-            raise ValueError(f"temperature must be between 0 and 1, got {value}")
-        self._temperature = value
+            raise ValueError(f"min_score must be between 0 and 1, got {value}")
+        self._min_score = value
 
 settings = Settings(0.7)
-print(settings.temperature)
+print(settings.min_score)
 
 try:
-    settings.temperature = 4.2
+    settings.min_score = 4.2
 except ValueError as error:
     print("refused:", error)`} />
 
@@ -225,7 +228,7 @@ b = Score(0.93, "ensemble")
 print(sorted([b, a]))            # order=True gives <, >, sorting
 print(a < b)
 print(asdict(a), astuple(a))
-print({a, b})                    # frozen=True makes it hashable, so usable in a set
+print({a, b})                    # frozen=True makes it hashable (if its fields are)
 
 try:
     a.value = 0.99               # frozen: immutable after construction

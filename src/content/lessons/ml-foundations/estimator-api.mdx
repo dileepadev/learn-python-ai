@@ -10,7 +10,7 @@ objectives:
   - Fit a model, predict with it and score it
   - Read predicted probabilities, and why they are not confidence
   - Swap estimators without changing the surrounding code
-  - Explain what a transformer is and how it differs from an estimator
+  - Explain what a transformer is and how it differs from a predictor
 ---
 
 scikit-learn has one interface, and every model in it follows the same three steps. Learn that
@@ -110,8 +110,8 @@ for threshold in (0.3, 0.5, 0.7):
 <Callout type="warning">
 A predicted probability of 0.92 does not mean the model is 92% likely to be right. It means the
 model's learned function output 0.92, which is only a real probability if the model is
-*calibrated* — and most are not by default. Check calibration before you use a probability as a
-threshold for anything that matters.
+*calibrated*. Logistic regression often comes close; tree ensembles and boosted models often do
+not. Check calibration before you use a probability as a threshold for anything that matters.
 </Callout>
 
 ## One interface, many models
@@ -181,7 +181,9 @@ raises a shape error; `reshape(-1, 1)` turns 500 numbers into 500 rows of one fe
 ## Transformers
 
 A transformer learns something from data and then changes data, with `fit` and `transform`
-instead of `fit` and `predict`:
+instead of `fit` and `predict`. (It shares only its name with the neural-network transformer behind
+language models.) Everything with a `fit` method is an *estimator*; predictors and transformers are
+the two kinds you will use most:
 
 <Run id="ml-est-7" code={`import numpy as np
 from sklearn.preprocessing import StandardScaler
@@ -360,11 +362,11 @@ assert scores["logistic"] > scores["dummy"], (
 />
 
 <Quiz
-  question="What is the difference between an estimator and a transformer in scikit-learn?"
+  question="What is the difference between a predictor and a transformer in scikit-learn?"
   choices={[
-    { text: "An estimator learns and then predicts; a transformer learns and then changes the data", correct: true, why: "Both have fit; predictors add predict, transformers add transform, and a Pipeline chains transformers into a final predictor." },
+    { text: "A predictor learns and then predicts; a transformer learns and then changes the data", correct: true, why: "Both are estimators, so both have fit; predictors add predict, transformers add transform, and a Pipeline chains transformers into a final predictor." },
     { text: "Transformers do not need fitting", why: "Most do — a StandardScaler has to learn each column's mean and standard deviation first." },
-    { text: "Estimators work on X only, transformers on both X and y", why: "Estimators take y during fit; transformers usually ignore it." },
+    { text: "Predictors work on X only, transformers on both X and y", why: "It is the other way round: most predictors take y during fit, and most transformers ignore it." },
     { text: "Transformers are only for text data", why: "Scaling, imputing and encoding are all transformers, on any kind of feature." },
   ]}
 />

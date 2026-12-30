@@ -134,10 +134,11 @@ print("alias:   ", alias)
 print("copy:    ", copy)`} />
 
 <Callout type="ai" title="Why this matters for AI">
-This is the bug behind "my training data changed after I split it". If you slice a dataset and
-then shuffle or normalise the slice in place, you may be mutating the original. When in doubt,
-copy explicitly — <code>list(x)</code>, <code>x[:]</code> or <code>copy.deepcopy(x)</code> for
-nested structures.
+This is the bug behind "my training data changed and I never touched it". Pass a list to a
+function that shuffles it in place and your original is shuffled too. A list slice protects you,
+because <code>x[:]</code> is a copy — but only of the outer list: records nested inside are still
+shared, and need <code>copy.deepcopy(x)</code>. NumPy arrays, which you will meet later, behave
+differently: slicing one gives you a window onto the same data, not a copy.
 </Callout>
 
 ## Building lists with a loop — then without one

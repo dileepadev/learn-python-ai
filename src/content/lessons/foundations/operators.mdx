@@ -9,7 +9,7 @@ objectives:
   - Use arithmetic operators including floor division and modulo
   - Compare and combine values with comparison and boolean operators
   - Understand truthiness and short-circuit evaluation
-  - Know when to use `is` instead of `==`
+  - Know why `is` is reserved for `None`, and `==` is for everything else
 ---
 
 An **expression** is anything that produces a value. `2 + 2` is an expression; so is
@@ -31,13 +31,15 @@ print("a ** b =", a ** b)   # exponent`} />
 Two of those deserve attention.
 
 **`/` always returns a float**, even when the answer is whole. `10 / 2` is `5.0`, not `5`.
-Use `//` when you want an integer result.
+Use `//` when you want an integer result. It rounds *down*, not towards zero, which only shows
+with negative numbers: `7 // 2` is `3`, but `-7 // 2` is `-4`.
 
-**`%` (modulo) gives the remainder**, and it is more useful than it looks:
+**`%` (modulo) gives the remainder**, and it is more useful than it looks. The example uses
+`for`, which you will meet properly in the lesson on loops. For now, read `for n in range(1, 11)`
+as "do the indented lines once for each number from 1 to 10".
 
 <Run id="f-op-2" code={`for n in range(1, 11):
-    kind = "even" if n % 2 == 0 else "odd"
-    print(n, kind)
+    print(n, "remainder", n % 2, "-> even?", n % 2 == 0)
 
 print()
 # Modulo also wraps values around a range — useful for cycling.
@@ -76,8 +78,8 @@ print(x >= 10, y <= 20)
 score = 0.85
 print(0.8 <= score < 0.9)`} />
 
-That chained form is genuinely Python-specific and worth using — `0.8 <= score < 0.9` is
-clearer than `score >= 0.8 and score < 0.9`.
+Few languages allow that, and it is worth using — `0.8 <= score < 0.9` is clearer than
+`score >= 0.8 and score < 0.9`.
 
 ## Boolean logic
 
@@ -109,7 +111,8 @@ a classic bug when a config value arrives as text: <code>if enabled:</code> wher
 ### Short-circuiting
 
 `and` and `or` stop as soon as the answer is known, and they return one of the *operands*, not
-a boolean.
+a boolean. `def` below creates a small function that prints a message when it is called, so you can
+see whether Python bothered to call it.
 
 <Run id="f-op-7" code={`def expensive():
     print("  (expensive was called)")
@@ -147,7 +150,9 @@ print(a is c)   # same object
 c.append(4)
 print(a)        # a changed too, because c IS a`} />
 
-The rule in practice: use `==` for values, and use `is` only with `None`, `True` and `False`.
+The rule in practice: use `==` for values, and keep `is` for `None`. There is exactly one `None`,
+so asking "is this the same object?" is the right question. For a boolean you need neither: write
+`if active:` rather than `if active == True:`.
 
 <Run id="f-op-9" code={`value = None
 
@@ -192,21 +197,34 @@ print(f"remainder: {items % batch_size}")`}
 <Exercise
   id="f-op-ex2"
   title="Exercise 2"
-  brief="Set <code>label</code> to the display name: use <code>nickname</code> if it has anything in it, otherwise <code>full_name</code>."
-  code={`nickname = ""
-full_name = "Ada Lovelace"
+  brief="Two users, one rule: show the <code>nickname</code> if it has anything in it, otherwise the full name. Set <code>label_1</code> and <code>label_2</code> with the same expression, using the variables."
+  code={`nickname_1 = ""
+full_name_1 = "Ada Lovelace"
 
-label = None
-print(label)`}
+nickname_2 = "Amazing Grace"
+full_name_2 = "Grace Hopper"
+
+label_1 = None
+label_2 = None
+print(label_1)
+print(label_2)`}
   hint="'or' returns its first truthy operand — that is the whole answer."
-  solution={`nickname = ""
-full_name = "Ada Lovelace"
+  solution={`nickname_1 = ""
+full_name_1 = "Ada Lovelace"
 
-label = nickname or full_name
-print(label)`}
-  tests={`assert label == "Ada Lovelace", f"Expected 'Ada Lovelace', got {label!r}."
-nickname2, full2 = "Ada", "Ada Lovelace"
-assert (nickname2 or full2) == "Ada", "Your approach should prefer a non-empty nickname."`}
+nickname_2 = "Amazing Grace"
+full_name_2 = "Grace Hopper"
+
+label_1 = nickname_1 or full_name_1
+label_2 = nickname_2 or full_name_2
+print(label_1)
+print(label_2)`}
+  tests={`assert label_1 == "Ada Lovelace", (
+    f"The first nickname is empty, so label_1 should be the full name. Got {label_1!r}."
+)
+assert label_2 == "Amazing Grace", (
+    f"The second user has a nickname, so label_2 should be the nickname. Got {label_2!r}."
+)`}
 />
 
 <Quiz
@@ -221,8 +239,8 @@ assert (nickname2 or full2) == "Ada", "Your approach should prefer a non-empty n
 
 ## Recap
 
-- `/` always gives a float; `//` floors to an int; `%` gives the remainder.
+- `/` always gives a float; `//` rounds down; `%` gives the remainder.
 - Comparisons chain: `0 <= x < 1` is valid and readable.
 - Empty values are falsy; every other value is truthy — including the string `"0"`.
 - `and`/`or` short-circuit and return an operand, which makes `value or default` idiomatic.
-- Use `==` for values and reserve `is` for `None`, `True` and `False`.
+- Use `==` for values and reserve `is` for `None`.

@@ -159,8 +159,9 @@ for low, high, verdict in [(0.8, 1.01, "strong"), (0.6, 0.8, "usable"),
         print(f"-> {verdict}")`} />
 
 <Callout type="ai" title="Why this matters for AI">
-The step everyone skips. A judge that agrees with humans 60% of the time on a three-label task is
-barely above chance, and a pipeline built on it will optimise towards the judge's quirks rather
+The step everyone skips. A judge that agrees with humans 60% of the time on a three-label task
+sounds passable. Guessing already gets about a third, so its kappa is only about 0.4, and a pipeline
+built on it will optimise towards the judge's quirks rather
 than towards quality. Label eighty examples by hand — an afternoon — measure agreement, and
 iterate on the *judge prompt* until it is acceptable. Only then use it to measure anything else.
 Re-check whenever you change the judge model.
@@ -356,7 +357,7 @@ assert resolve("second", "first", "B", "A") == "A", (
 <Quiz
   question="Your judge agrees with human labels on 62% of a three-label task. What should you do?"
   choices={[
-    { text: "Improve the judge prompt and re-measure — 62% on three labels is barely above chance", correct: true, why: "Chance is around 33%, so the judge is adding little. Optimising a pipeline against it would chase its quirks rather than quality." },
+    { text: "Improve the judge prompt and re-measure — once you allow for chance, 62% on three labels is weak agreement", correct: true, why: "Chance is around 33%, which puts kappa at about 0.4. Optimising a pipeline against it would chase its quirks rather than quality." },
     { text: "Use it — 62% is a majority", why: "The bar is agreement above chance by a useful margin, not above 50%." },
     { text: "Switch to a 1-to-10 score for more resolution", why: "Scores are less stable than labels, so resolution would come at the cost of reproducibility." },
     { text: "Average several judge calls to raise the agreement", why: "Averaging reduces variance but not a systematic disagreement with humans." },
@@ -367,7 +368,7 @@ assert resolve("second", "first", "B", "A") == "A", (
   question="Why run a pairwise comparison in both orders?"
   choices={[
     { text: "Judges favour whichever option is shown first, so a single order can produce a confident, meaningless verdict", correct: true, why: "Running both and keeping only consistent verdicts turns position bias into an honest tie — worth double the cost." },
-    { text: "To average out the temperature", why: "Temperature affects variance between runs, not this systematic positional effect." },
+    { text: "To average out randomness in the judge", why: "Randomness varies from run to run. Position bias pushes the same way every time, so averaging repeats of one order would not remove it." },
     { text: "Because the API requires both orders", why: "Nothing requires it; it is a methodological choice." },
     { text: "To give each answer the same number of tokens", why: "Token counts are unchanged by ordering." },
   ]}

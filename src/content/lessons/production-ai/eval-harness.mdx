@@ -40,7 +40,7 @@ Path("eval.jsonl").write_text(
     "\\n".join(json.dumps(example) for example in EXAMPLES) + "\\n", encoding="utf-8"
 )
 
-print(Path("eval.jsonl").read_text().strip()[:240], "...")
+print(Path("eval.jsonl").read_text(encoding="utf-8").strip()[:240], "...")
 print()
 print(f"{len(EXAMPLES)} examples, {sum(1 for e in EXAMPLES if e['expect'].get('refuse'))} of which must be refused")`} />
 
@@ -117,8 +117,7 @@ difference between a number that drops and a number you can act on.
 
 ## Running it
 
-<Run id="prod-eval-3" code={`import asyncio, json, re, time
-from pathlib import Path
+<Run id="prod-eval-3" code={`import asyncio, re, time
 from types import SimpleNamespace
 
 REFUSAL = "I don't know based on the provided documentation."
@@ -154,7 +153,7 @@ def grade(answer, expect, context_ids):
     }
     return checks, all(checks.values())
 
-async def run_evaluation(system, examples, *, limit=4, cost_per_call=0.0053):
+async def run_evaluation(system, examples, *, limit=4, cost_per_call=0.0044):
     semaphore = asyncio.Semaphore(limit)
     started = time.perf_counter()
 
@@ -178,7 +177,21 @@ async def run_evaluation(system, examples, *, limit=4, cost_per_call=0.0053):
         "cost_usd": round(len(results) * cost_per_call, 4),
     }
 
-EXAMPLES = [json.loads(line) for line in Path("eval.jsonl").read_text().splitlines() if line.strip()]
+# The same six examples. A real harness loads them from eval.jsonl.
+def answerable(id, question, *contains):
+    return {"id": id, "question": question, "expect": {"contains": contains, "max_words": 40}}
+
+def must_refuse(id, question):
+    return {"id": id, "question": question, "expect": {"refuse": True}}
+
+EXAMPLES = [
+    answerable("e1", "How much overlap between chunks?", "10", "20"),
+    answerable("e2", "What dtype for embeddings?", "float32"),
+    answerable("e3", "What does E4021 mean?", "dimension"),
+    must_refuse("e4", "What is the weather in Colombo?"),
+    must_refuse("e5", "Who is the CEO?"),
+    answerable("e6", "How many documents per request?", "100"),
+]
 system = RecordedSystem(RECORDED)
 report = await run_evaluation(system, EXAMPLES)
 
@@ -203,20 +216,23 @@ A result without its provenance cannot be compared to anything:
 from pathlib import Path
 
 PROMPT = "You answer from the provided context only. Cite every claim."
+EVAL_SET = Path("eval.jsonl")             # written by the first block on this page
+if not EVAL_SET.exists():
+    EVAL_SET.write_text('{"id": "e1", "question": "How much overlap?"}', encoding="utf-8")
 
 run = {
     "run_id": "2026-03-01T17:20:00Z",
     "git_sha": "a1b2c3d",
-    "model": "claude-opus-5",
+    "model": "claude-opus-5-6",
     "effort": "high",
     "prompt_version": "answer@3",
     "prompt_hash": hashlib.sha256(PROMPT.encode()).hexdigest()[:12],
     "retrieval": {"k": 5, "minimum": 0.25, "chunk_size": 300, "overlap": 40},
     "eval_set": "eval.jsonl",
-    "eval_set_hash": hashlib.sha256(Path("eval.jsonl").read_bytes()).hexdigest()[:12],
+    "eval_set_hash": hashlib.sha256(EVAL_SET.read_bytes()).hexdigest()[:12],
     "passed": 5,
     "total": 6,
-    "cost_usd": 0.0318,
+    "cost_usd": 0.0264,
 }
 
 Path("runs.jsonl").write_text(json.dumps(run) + "\\n", encoding="utf-8")

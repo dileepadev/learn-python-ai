@@ -123,8 +123,9 @@ print()
 print("this is what you want:")
 print(batch / totals_kept)                 # each row sums to 1`} />
 
-Without `keepdims`, `batch / totals` would line `(2, 3)` up against `(2,)` and fail — or worse,
-succeed for the wrong shape and silently divide the wrong way.
+Without `keepdims`, `batch / totals` would line `(2, 3)` up against `(2,)` and fail. That is the
+lucky case. If the batch is square — say `(3, 3)` against `(3,)` — it succeeds, and silently
+divides every *column* by a row total.
 
 ## Normalising a batch of embeddings
 
@@ -148,7 +149,7 @@ print("every row now has length:", np.linalg.norm(unit, axis=1).round(6))`} />
 <Callout type="ai" title="Why this matters for AI">
 Cosine similarity is a dot product *of unit vectors*, so normalising a batch is the first thing
 any vector index does. Written with broadcasting it is one line that runs at C speed over a
-million embeddings; written as a loop it is a minute of Python per query. The same pattern
+million embeddings; written as a Python loop it is a hundred times slower or worse. The same pattern
 appears again in softmax, in layer normalisation, and in centring features before training —
 subtract a per-row or per-column statistic that you kept an axis for.
 </Callout>
@@ -225,7 +226,7 @@ print((diff ** 2).sum(axis=-1).round(3))`} />
 
 <Callout type="warning">
 That last trick allocates an array of size n × n × d. For 10,000 documents of 768 dimensions
-that is 460 GB. Broadcasting hides the allocation, so check the result shape before you run it on
+that is 614 GB in float64. Broadcasting hides the allocation, so check the result shape before you run it on
 real data — and prefer the matrix-multiplication form, which is n × n.
 </Callout>
 

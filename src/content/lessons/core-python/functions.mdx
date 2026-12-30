@@ -48,29 +48,29 @@ screen.
     return f"{model} <- {prompt!r} (limit {max_tokens})"
 
 # Positional: order is everything.
-print(call("Summarise this", "claude-opus-5", 512))
+print(call("Summarise this", "claude-opus-5-6", 512))
 
 # By keyword: order stops mattering, and the call documents itself.
-print(call(model="claude-opus-5", max_tokens=512, prompt="Summarise this"))
+print(call(model="claude-opus-5-6", max_tokens=512, prompt="Summarise this"))
 
 # Mixed: positional arguments first, always.
-print(call("Summarise this", max_tokens=512, model="claude-opus-5"))`} />
+print(call("Summarise this", max_tokens=512, model="claude-opus-5-6"))`} />
 
 ## Defaults
 
 A parameter with a default becomes optional:
 
-<Run id="cp-fn-4" code={`def call(prompt, model="claude-opus-5", max_tokens=1024, temperature=1.0):
-    return f"{model} | {max_tokens} tokens | temp {temperature} | {prompt!r}"
+<Run id="cp-fn-4" code={`def call(prompt, model="claude-opus-5-6", max_tokens=1024, effort="medium"):
+    return f"{model} | {max_tokens} tokens | effort {effort} | {prompt!r}"
 
 print(call("Hello"))
 print(call("Hello", max_tokens=64))
-print(call("Hello", "claude-haiku-4-5", 256, 0.0))`} />
+print(call("Hello", "claude-haiku-5-5", 256, "low"))`} />
 
 Parameters with defaults must come after parameters without them, otherwise Python cannot work
 out which is which:
 
-<Run id="cp-fn-5" raises="SyntaxError" code={`def broken(model="claude-opus-5", prompt):
+<Run id="cp-fn-5" raises="SyntaxError" code={`def broken(model="claude-opus-5-6", prompt):
     return prompt
 
 print(broken("Hello"))`} />
@@ -121,15 +121,15 @@ arguments into a dictionary:
 
 inspect(1, 2, 3)
 print()
-inspect("prompt", model="claude-opus-5", max_tokens=512)`} />
+inspect("prompt", model="claude-opus-5-6", max_tokens=512)`} />
 
 The same two symbols run in reverse at a call site, unpacking a sequence or a dictionary into
 arguments. That is how you forward options through a wrapper:
 
-<Run id="cp-fn-9" code={`def call(prompt, model="claude-opus-5", max_tokens=1024, temperature=1.0):
-    return f"{model} | {max_tokens} | temp {temperature} | {prompt!r}"
+<Run id="cp-fn-9" code={`def call(prompt, model="claude-opus-5-6", max_tokens=1024, effort="medium"):
+    return f"{model} | {max_tokens} | effort {effort} | {prompt!r}"
 
-options = {"model": "claude-haiku-4-5", "max_tokens": 256}
+options = {"model": "claude-haiku-5-5", "max_tokens": 256}
 print(call("Hello", **options))
 
 def with_retries(prompt, attempts=3, **options):
@@ -137,11 +137,11 @@ def with_retries(prompt, attempts=3, **options):
     for attempt in range(1, attempts + 1):
         print(f"attempt {attempt}: {call(prompt, **options)}")
 
-with_retries("Summarise", attempts=2, model="claude-haiku-4-5", temperature=0.0)`} />
+with_retries("Summarise", attempts=2, model="claude-haiku-5-5", effort="low")`} />
 
 <Callout type="ai" title="Why this matters for AI">
 Every model SDK is a function with a long tail of optional keyword arguments — `model`,
-`max_tokens`, `temperature`, `stop_sequences`, `tools`. You will write wrappers around those
+`max_tokens`, `timeout`, `stop_sequences`, `tools`. You will write wrappers around those
 calls constantly: a retry wrapper, a logging wrapper, a cost-tracking wrapper. `**options`
 forwarding is what lets your wrapper stay useful when the SDK gains a parameter you have never
 heard of.
@@ -152,7 +152,7 @@ heard of.
 A bare `*` in the parameter list means "everything after me must be passed by name". It is the
 cheapest readability win in Python:
 
-<Run id="cp-fn-10" raises="TypeError" code={`def embed(text, *, model="text-embedding-3", normalise=True, dimensions=1536):
+<Run id="cp-fn-10" raises="TypeError" code={`def embed(text, *, model="text-embedding-3-small", normalise=True, dimensions=1536):
     return f"{text!r} -> {dimensions}d via {model}, normalised={normalise}"
 
 print(embed("hello"))
@@ -169,10 +169,10 @@ months later only one of them is readable.
 Names bound inside a function are local to it. They do not exist outside, and assigning to one
 does not touch anything above:
 
-<Run id="cp-fn-11" code={`model = "claude-opus-5"
+<Run id="cp-fn-11" code={`model = "claude-opus-5-6"
 
 def rebind():
-    model = "claude-haiku-4-5"   # a new, local name
+    model = "claude-haiku-5-5"   # a new, local name
     print("inside: ", model)
 
 rebind()
@@ -181,7 +181,7 @@ print("outside:", model)`} />
 Reading is different from assigning. A function can *read* a name from the enclosing scope
 without doing anything special:
 
-<Run id="cp-fn-12" code={`DEFAULT_MODEL = "claude-opus-5"
+<Run id="cp-fn-12" code={`DEFAULT_MODEL = "claude-opus-5-6"
 
 def describe(prompt):
     return f"{DEFAULT_MODEL}: {prompt}"   # read, not assigned — fine

@@ -140,16 +140,19 @@ Read `for ... else` as "for ... *then*, if nothing broke out". It saves the
 
 Use `while` when you do not know how many iterations you need in advance.
 
-<Run id="f-loop-10" code={`# Exponential backoff — a real pattern for retrying an API call.
-attempt = 0
-delay = 1.0
+<Run id="f-loop-10" code={`# Shorten a text until it fits a limit. How many cuts will it take?
+# You cannot tell without doing it, which is what makes this a while loop.
+text = "Python is a programming language that is easy to read and quick to write"
+limit = 30
 
-while attempt < 5:
-    attempt += 1
-    print(f"attempt {attempt}: would wait {delay:.1f}s before retrying")
-    delay *= 2
+while len(text) > limit:
+    text = text[:text.rfind(" ")]      # drop the last word
+    print(len(text), text)
 
-print("giving up")`} />
+print("fits:", text)`} />
+
+If you did know the count — "try at most five times" — a `for` loop over `range(5)` would say so
+more clearly.
 
 The danger with `while` is forgetting to change the condition:
 

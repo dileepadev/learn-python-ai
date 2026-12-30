@@ -26,7 +26,7 @@ from statistics import mean, median          # pull names into this file
 print(mean([0.71, 0.88, 0.93]), median([0.71, 0.88, 0.93]))
 
 import json as j                             # rename on import
-print(j.dumps({"model": "claude-opus-5"}))
+print(j.dumps({"model": "claude-opus-5-6"}))
 
 from collections import Counter              # the form you will use most
 print(Counter("mississippi").most_common(2))`} />
@@ -240,7 +240,7 @@ A modern project declares its dependencies in `pyproject.toml` instead, separati
 name = "rag-service"
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=0.40,<1.0",
+    "anthropic>=2.0,<3.0",
     "numpy>=2.0",
     "pydantic>=2.7",
 ]
@@ -252,7 +252,7 @@ dev = ["pytest>=8.0", "mypy>=1.10"]
 <Callout type="ai" title="Why this matters for AI">
 An evaluation result is only meaningful alongside the environment that produced it. A minor
 version bump in a tokeniser changes how text is split; a change in scikit-learn's default solver
-changes a model's coefficients; an SDK release changes a default `max_tokens`. "It scored 0.91"
+changes a model's coefficients; an SDK release changes a default timeout or retry count. "It scored 0.91"
 means nothing without a pinned environment. Pin your dependencies, commit the lock file, and
 record versions next to metrics.
 </Callout>

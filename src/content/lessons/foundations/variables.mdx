@@ -99,7 +99,8 @@ what an optional field holds when it wasn't provided.
 ## Checking a type
 
 `type()` tells you what you actually have — invaluable when a value came from somewhere you
-don't control.
+don't control. The `for` line below repeats the indented `print` once for each value; loops get
+their own lesson later in this module.
 
 <Run id="f-var-8" code={`message = "Hello"
 age = 28
@@ -138,10 +139,11 @@ print(int(9.99))        # truncates toward zero, does not round
 print(int("forty-two"))  # this one raises`} />
 
 <Callout type="ai" title="Why this matters for AI">
-Every value that arrives from an API, a CSV or a form starts life as a string. A model that
-"returns 0.92" actually returned the four characters <code>0.92</code>. Forgetting
-<code>float(...)</code> is one of the most common bugs in data pipelines — and it usually
-shows up as a wrong answer, not a crash.
+Text you read from a form, a CSV file or a model's reply is a string, even when it looks like a
+number. A model that "answers 0.92" sent the four characters <code>0.92</code>. Forgetting
+<code>float(...)</code> is one of the most common bugs in data pipelines, and it often shows up
+as a wrong answer rather than a crash: as text, <code>"9"</code> is greater than
+<code>"10"</code>.
 </Callout>
 
 ## Try it yourself
@@ -204,5 +206,5 @@ assert abs(total - 13.5) < 1e-9, f"Expected total to be 13.5, got {total}."`}
 - `=` binds a name to a value; rebinding just re-points the name.
 - The core types are `str`, `int`, `float`, `bool` and `None`.
 - Floats are approximate — never compare them with `==`.
-- Python never converts types silently. Use `int()`, `float()`, `str()` yourself.
+- Python never converts between text and numbers for you. Use `int()`, `float()`, `str()` yourself.
 - f-strings (`f"{value}"`) are the clearest way to build text from values.

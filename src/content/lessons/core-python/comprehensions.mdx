@@ -50,7 +50,7 @@ print([s for s in scores if s > 0.5])          # filter: 2 items
 print(["pass" if s > 0.5 else "fail" for s in scores])   # map: 3 items`} />
 
 <Callout type="tip">
-Read it right to left when you are unsure: the `for` clause runs first, then the trailing `if`
+When you are unsure, read it in the order it runs: the `for` clause goes first, then the trailing `if`
 decides whether the item survives, then the leading expression decides what it becomes.
 </Callout>
 
@@ -75,7 +75,7 @@ print(large)`} />
 
 Inverting a dictionary is a one-liner, and a useful reminder that keys must stay unique:
 
-<Run id="cp-comp-5" code={`model_ids = {"opus": "claude-opus-5", "haiku": "claude-haiku-4-5"}
+<Run id="cp-comp-5" code={`model_ids = {"opus": "claude-opus-5-6", "haiku": "claude-haiku-5-5"}
 
 by_id = {value: key for key, value in model_ids.items()}
 print(by_id)`} />
@@ -136,10 +136,10 @@ print("generator:", sys.getsizeof(as_gen), "bytes")
 print("both sum to the same thing:", sum(as_list) == sum(n * n for n in range(100_000)))`} />
 
 <Callout type="ai" title="Why this matters for AI">
-Preparing a training set or an embedding batch means walking a corpus that is far larger than
-memory. `sum(len(chunk) for chunk in chunks)` counts tokens across a million documents in
-constant space; `sum([len(chunk) for chunk in chunks])` materialises the whole list first and
-falls over. The difference is two characters, and it decides whether the job runs.
+Preparing a training set often means walking a corpus that is far larger than memory.
+`sum(len(clean(doc)) for doc in read_corpus())` holds one cleaned document at a time;
+`cleaned = [clean(doc) for doc in read_corpus()]` holds all of them at once and falls over. The
+difference is a pair of brackets, and it decides whether the job runs.
 </Callout>
 
 ## Generators inside other functions

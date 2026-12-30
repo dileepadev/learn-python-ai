@@ -123,7 +123,7 @@ client = RecordedClient(script)
 messages = [{"role": "user", "content": "What overlap should I use when chunking?"}]
 
 while True:
-    response = client.create(model="claude-opus-5", max_tokens=16000,
+    response = client.create(model="claude-opus-5-6", max_tokens=16000,
                              tools=TOOLS, messages=messages)
 
     messages.append({"role": "assistant", "content": response.content})
@@ -215,15 +215,15 @@ def lookup_order(order_id):
 REGISTRY = {"lookup_order": lookup_order}
 
 def run_tool(block):
+    if block.name not in REGISTRY:
+        return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
+                "content": f"No tool named {block.name!r}."}
     try:
         return {
             "type": "tool_result",
             "tool_use_id": block.id,
             "content": REGISTRY[block.name](**block.input),
         }
-    except KeyError:
-        return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
-                "content": f"No tool named {block.name!r}."}
     except Exception as error:
         return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
                 "content": f"{type(error).__name__}: {error}"}
@@ -285,7 +285,7 @@ def run_conversation(client, tools, question, max_rounds=8):
     messages = [{"role": "user", "content": question}]
 
     for _ in range(max_rounds):
-        response = client.create(model="claude-opus-5", max_tokens=16000,
+        response = client.create(model="claude-opus-5-6", max_tokens=16000,
                                  tools=tools, messages=messages)
         messages.append({"role": "assistant", "content": response.content})
 
@@ -315,7 +315,7 @@ script = [
                         input={"text": "Use 10-20% overlap so sentences are not cut in half."}),
     ]),
     SimpleNamespace(stop_reason="end_turn", content=[
-        SimpleNamespace(type="text", text="The guidance is 10-20% overlap (11 words)."),
+        SimpleNamespace(type="text", text="The guidance is 10-20% overlap (10 words)."),
     ]),
 ]
 
@@ -357,7 +357,7 @@ def search_documents(query: str, top_k: int = 3) -> str:
     return "\n".join(find(query)[:top_k])
 
 runner = client.beta.messages.tool_runner(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     tools=[search_documents],
     messages=[{"role": "user", "content": "What overlap should I use when chunking?"}],
@@ -525,7 +525,7 @@ def run_loop(client, registry, question, max_rounds=5):
     messages = [{"role": "user", "content": question}]
 
     for _ in range(max_rounds):
-        response = client.create(model="claude-opus-5", max_tokens=16000, messages=messages)
+        response = client.create(model="claude-opus-5-6", max_tokens=16000, messages=messages)
         messages.append({"role": "assistant", "content": response.content})
 
         if response.stop_reason != "tool_use":

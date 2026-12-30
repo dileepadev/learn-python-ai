@@ -34,8 +34,8 @@ for count in [1_000, 10_000, 100_000]:
 
     print(f"{count:>8,} vectors  {index.nbytes / 1e6:7.1f} MB  {elapsed:7.1f} ms")`} />
 
-A hundred thousand 768-dimension vectors is about 300 MB and searches in a few tens of
-milliseconds. That is a perfectly good production system for most internal corpora, and it has no
+A hundred thousand 768-dimension vectors is about 300 MB. Python on your own machine searches it in
+tens of milliseconds; the browser is slower. That is a perfectly good production system for most internal corpora, and it has no
 recall loss, no index build step and no extra service to operate.
 
 ## The index
@@ -99,7 +99,7 @@ print("records:", len(index))
 for record, score in index.search(index.vectors[2], k=3):
     print(f"  {record.chunk_id} {score:.3f}  {record.text}")`} />
 
-The `minimum` argument is the similarity floor from the last lesson, and it is the difference
+The `minimum` argument is the similarity floor from the embeddings lesson, and it is the difference
 between "here are five passages" and "here are the passages that are actually about this".
 
 ## Filtering by metadata
@@ -171,11 +171,11 @@ def save(directory, model, vectors, records):
             handle.write(json.dumps(record, ensure_ascii=False) + "\\n")
     (path / "manifest.json").write_text(json.dumps({
         "model": model, "dimensions": int(vectors.shape[1]), "count": int(vectors.shape[0]),
-    }, indent=2))
+    }, indent=2), encoding="utf-8")
 
 def load(directory):
     path = Path(directory)
-    manifest = json.loads((path / "manifest.json").read_text())
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     loaded = np.load(path / "vectors.npy")
     with open(path / "records.jsonl", encoding="utf-8") as handle:
         records = [json.loads(line) for line in handle if line.strip()]
@@ -185,14 +185,14 @@ def load(directory):
         raise ValueError("vector width does not match the manifest")
     return manifest, loaded, records
 
-save("index", "voyage-3", vectors, records)
-print(Path("index/manifest.json").read_text())
+save("index", "voyage-4", vectors, records)
+print(Path("index/manifest.json").read_text(encoding="utf-8"))
 
 manifest, loaded, restored = load("index")
 print("round trip identical:", np.array_equal(vectors, loaded))
 print("records:", len(restored), restored[0])`} />
 
-The manifest is what makes the model check from the last lesson enforceable across a restart.
+The manifest is what makes the model check from the embeddings lesson enforceable across a restart.
 
 ## Updates and deletes
 
@@ -244,6 +244,11 @@ query = vectors[1]
 print("before delete:", index.search(query))
 index.delete("c1")
 print("after delete: ", index.search(query))
+
+# An update is a delete followed by an add: new text means a new vector.
+index.delete("c2")
+index.add(vectors[1:2], ["c2"])
+print("after update: ", index.search(query))
 print("rows stored:", len(index.ids), "alive:", int(index.alive.sum()))
 index.compact()
 print("after compact:", len(index.ids))`} />
@@ -289,18 +294,22 @@ work does not.
 <Run id="rag-index-7" code={`import numpy as np
 
 rng = np.random.default_rng(0)
-n, dimensions = 20_000, 64
-vectors = rng.normal(size=(n, dimensions)).astype(np.float32)
+n, dimensions, buckets = 20_000, 64, 64
+
+# Real embeddings bunch together by topic, so make 200 topics with noise around each.
+topics = rng.normal(size=(200, dimensions))
+vectors = topics[rng.integers(0, 200, n)] + rng.normal(scale=0.8, size=(n, dimensions))
+vectors = vectors.astype(np.float32)
 vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
 
-# A crude IVF: cluster into buckets, search only the nearest few buckets.
-buckets = 64
-centroid_ids = rng.integers(0, buckets, n)
-centroids = np.stack([
-    vectors[centroid_ids == b].mean(axis=0) if (centroid_ids == b).any() else np.zeros(dimensions)
-    for b in range(buckets)
-])
-centroids /= np.maximum(np.linalg.norm(centroids, axis=1, keepdims=True), 1e-12)
+# A small IVF index. Start from random vectors as bucket centres, then repeat:
+# put every vector in its nearest bucket, and move each centre to its bucket's mean.
+centroids = vectors[rng.choice(n, buckets, replace=False)]
+for _ in range(5):
+    bucket_of = np.argmax(vectors @ centroids.T, axis=1)
+    centroids = np.stack([vectors[bucket_of == b].mean(axis=0) for b in range(buckets)])
+    centroids /= np.linalg.norm(centroids, axis=1, keepdims=True)
+bucket_of = np.argmax(vectors @ centroids.T, axis=1)
 
 def exact(query, k=10):
     scores = vectors @ query
@@ -308,7 +317,7 @@ def exact(query, k=10):
 
 def approximate(query, k=10, probe=4):
     nearest = np.argsort(centroids @ query)[::-1][:probe]
-    candidates = np.flatnonzero(np.isin(centroid_ids, nearest))
+    candidates = np.flatnonzero(np.isin(bucket_of, nearest))
     if len(candidates) < k:
         return set(candidates.tolist())
     scores = vectors[candidates] @ query
@@ -324,11 +333,12 @@ for probe in [1, 2, 4, 8, 16, 64]:
         found = approximate(query, probe=probe)
         recalls.append(len(truth & found) / len(truth))
         nearest = np.argsort(centroids @ query)[::-1][:probe]
-        searched.append(int(np.isin(centroid_ids, nearest).sum()))
+        searched.append(int(np.isin(bucket_of, nearest).sum()))
     print(f"{probe:>6} {np.mean(searched):>10,.0f} {np.mean(recalls):>11.3f}")`} />
 
-That is the entire bargain: search fewer candidates, miss some true neighbours. Probing every
-bucket recovers exact results and exact cost. Real indexes — HNSW, IVF-PQ — are far better at the
+That is the entire bargain. Searching one bucket looks at about 2% of the vectors and still finds
+roughly nine of the ten true neighbours; the rest sit just over the border in another bucket. Probing
+every bucket recovers exact results and exact cost. Real indexes — HNSW, IVF-PQ — are far better at the
 trade than this toy, but the shape is identical, and **recall is a number you must measure**, not
 a property you can assume.
 
@@ -436,7 +446,7 @@ rng = np.random.default_rng(0)
 vectors = rng.normal(size=(3, 5)).astype(np.float32)
 records = [{"chunk_id": f"c{i}", "text": f"chunk {i}"} for i in range(3)]
 
-save_index("store", "voyage-3", vectors, records)
+save_index("store", "voyage-4", vectors, records)
 manifest, loaded, restored = load_index("store")
 print(manifest)
 print(np.array_equal(vectors, loaded), len(restored))`}
@@ -456,12 +466,12 @@ def save_index(directory, model, vectors, records):
         "model": model,
         "dimensions": int(vectors.shape[1]),
         "count": int(vectors.shape[0]),
-    }))
+    }), encoding="utf-8")
 
 
 def load_index(directory):
     path = Path(directory)
-    manifest = json.loads((path / "manifest.json").read_text())
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     vectors = np.load(path / "vectors.npy")
     with open(path / "records.jsonl", encoding="utf-8") as handle:
         records = [json.loads(line) for line in handle if line.strip()]
@@ -476,7 +486,7 @@ rng = np.random.default_rng(0)
 vectors = rng.normal(size=(3, 5)).astype(np.float32)
 records = [{"chunk_id": f"c{i}", "text": f"chunk {i}"} for i in range(3)]
 
-save_index("store", "voyage-3", vectors, records)
+save_index("store", "voyage-4", vectors, records)
 manifest, loaded, restored = load_index("store")
 print(manifest)
 print(np.array_equal(vectors, loaded), len(restored))`}
@@ -500,12 +510,12 @@ assert np.array_equal(loaded, vectors), "The vectors must round-trip exactly."
 assert restored == records, f"The records must round-trip exactly, got {restored!r}."
 
 # One record per line.
-lines = [l for l in Path("roundtrip/records.jsonl").read_text().splitlines() if l.strip()]
+lines = [l for l in Path("roundtrip/records.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 assert len(lines) == 4, f"records.jsonl should hold one object per line, found {len(lines)}."
 assert json.loads(lines[0])["chunk_id"] == "x0", "Each line must parse on its own."
 
 # A corrupted pairing must be refused rather than silently mis-aligned.
-Path("roundtrip/records.jsonl").write_text(json.dumps(records[0]) + "\\n")
+Path("roundtrip/records.jsonl").write_text(json.dumps(records[0]) + "\\n", encoding="utf-8")
 try:
     load_index("roundtrip")
 except ValueError:
@@ -543,6 +553,6 @@ else:
   is selective.
 - Persist vectors as `.npy`, records as JSONL, and a manifest carrying the model and dimensions so
   the compatibility check survives a restart.
-- Delete with a tombstone mask and compact offline; rebuilding the array per delete invalidates
+- Delete with a tombstone mask and compact offline, and update by deleting and adding; rebuilding the array per delete invalidates
   every position.
 - Approximate search trades recall for speed. Measure the recall — never assume it.

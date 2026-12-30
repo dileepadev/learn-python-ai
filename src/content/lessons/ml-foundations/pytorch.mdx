@@ -22,9 +22,9 @@ on your own machine, after `pip install torch`.
 
 ## What a tensor adds
 
-A tensor is an array that remembers where it came from. That is the entire difference, and it is
-what makes `loss.backward()` possible: every operation records enough to send a gradient back
-through it.
+A tensor is an array that remembers where it came from. That is what makes `loss.backward()`
+possible: every operation records enough to send a gradient back through it. The other difference is
+practical: a tensor can live on a GPU, where the same code runs far faster.
 
 <Run id="ml-torch-1" code={`import numpy as np
 
@@ -274,8 +274,8 @@ predictions = (hidden_out @ W2.data + b2.data).argmax(axis=1)
 print()
 print("test accuracy:", round(float((predictions == y_test).mean()), 4))`} />
 
-Five lines carry the whole loop, and they are the same five in every PyTorch program ever
-written:
+Five lines carry the whole loop, and they are the same five in almost every PyTorch
+program you will read:
 
 ```text
 logits = model(inputs)        forward

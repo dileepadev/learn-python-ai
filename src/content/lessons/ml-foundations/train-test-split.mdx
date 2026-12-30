@@ -174,7 +174,7 @@ print(f"after de-duplicating:             {deduplicated:.4f}")`} />
 <Callout type="ai" title="Why this matters for AI">
 This is the single most common way an AI evaluation lies. Web-scraped corpora contain the same
 document many times over, an FAQ appears in three places, and a benchmark's questions end up in a
-model's training data. The result is a score that measures recall of something already seen. Hash
+model's training data. The result is a score that measures memorisation of something already seen. Hash
 the normalised content and de-duplicate **before** splitting — and when you evaluate a
 foundation model on a public benchmark, assume contamination until you have checked.
 </Callout>
@@ -392,7 +392,7 @@ assert model.score(X_test, y_test) > 0.9, (
   reproducible.
 - Train to learn, validation to choose, test once to report.
 - Fit every transformer on the training data only — preprocessing before the split leaks.
-- De-duplicate on content before splitting, or the score measures recall.
+- De-duplicate on content before splitting, or the score measures memorisation.
 - A feature that only exists after the outcome is target leakage: excellent offline, worthless
   live.
 - Split by group when rows share a source, and by time when the data is ordered.

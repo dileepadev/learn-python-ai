@@ -41,7 +41,7 @@ for label, value in [
 print()
 print(f"users slower than the mean: {(latency > latency.mean()).mean():.1%}")`} />
 
-A third of users are slower than the "average", and the p99 is fifteen times the p50. Report
+About four users in ten are slower than the "average", and the p99 is about four times the p50. Report
 percentiles; a mean of an AI workload describes nobody.
 
 <Run id="prod-cap-2" code={`import matplotlib.pyplot as plt
@@ -93,7 +93,7 @@ print()
 peak_rate, p95 = 12, 4.0
 needed = concurrency_needed(peak_rate, p95)
 print(f"At {peak_rate} requests/second with a p95 of {p95}s you need {needed:.0f} in flight.")
-print("Size for the p95, not the median — the slow requests are the ones occupying slots.")`} />
+print("The law itself uses the average latency. Planning with the p95 leaves room for slow spells.")`} />
 
 It runs backwards too, which is usually the more useful direction:
 
@@ -119,19 +119,19 @@ anyway. Shed load, or add concurrency.
 
 ## A cost model
 
-<Run id="prod-cap-6" code={`PRICING = {
-    "claude-opus-5":    {"input": 5.00,  "output": 25.00},
-    "claude-sonnet-5":  {"input": 2.00,  "output": 10.00},
-    "claude-haiku-4-5": {"input": 1.00,  "output": 5.00},
+<Run id="prod-cap-6" code={`# Dollars per million tokens, December 2026. Check the pricing page before you plan.
+PRICING = {
+    "claude-opus-5-6":   {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00},
+    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
+    "claude-haiku-5-5":  {"input": 0.10, "output": 0.50,  "cache_read": 0.01, "cache_write": 0.125},
 }
-CACHE_WRITE, CACHE_READ = 1.25, 0.10
 
 def request_cost(model, *, fresh_input, cached_input, output, cache_writes=0):
     rates = PRICING[model]
     return (
         fresh_input * rates["input"]
-        + cached_input * rates["input"] * CACHE_READ
-        + cache_writes * rates["input"] * CACHE_WRITE
+        + cached_input * rates["cache_read"]
+        + cache_writes * rates["cache_write"]
         + output * rates["output"]
     ) / 1_000_000
 
@@ -144,12 +144,9 @@ for model in PRICING:
     daily = one * 1_000 * 8          # 1000 users, 8 requests a day each
     print(f"{model:<18} {one:>12.5f} {daily:>18.2f} {daily * 30:>12.2f}")`} />
 
-<Run id="prod-cap-7" code={`PRICING = {"claude-opus-5": {"input": 5.00, "output": 25.00}}
-
-def cost(fresh, cached, output, writes=0):
-    r = PRICING["claude-opus-5"]
-    return (fresh * r["input"] + cached * r["input"] * 0.10
-            + writes * r["input"] * 1.25 + output * r["output"]) / 1_000_000
+<Run id="prod-cap-7" code={`def cost(fresh, cached, output, writes=0):
+    """One Opus 5.6 request: $4 input, $0.20 cache read, $5 cache write, $20 output."""
+    return (fresh * 4.00 + cached * 0.20 + writes * 5.00 + output * 20.00) / 1_000_000
 
 monthly_requests = 1_000 * 8 * 30
 
@@ -157,7 +154,7 @@ scenarios = [
     ("no caching", cost(7_200, 0, 180)),
     ("caching, 90% hit rate", 0.9 * cost(1_200, 6_000, 180) + 0.1 * cost(1_200, 0, 180, writes=6_000)),
     ("caching + shorter answers", 0.9 * cost(1_200, 6_000, 90) + 0.1 * cost(1_200, 0, 90, writes=6_000)),
-    ("...and half the retrieved context", 0.9 * cost(1_200, 3_000, 90) + 0.1 * cost(1_200, 0, 90, writes=3_000)),
+    ("...and half the retrieved context", 0.9 * cost(700, 6_000, 90) + 0.1 * cost(700, 0, 90, writes=6_000)),
 ]
 
 baseline = scenarios[0][1] * monthly_requests
@@ -166,13 +163,13 @@ for name, per_request in scenarios:
     monthly = per_request * monthly_requests
     print(f"{name:<34} {per_request:>12.5f} {monthly:>10.2f} {1 - monthly / baseline:>8.0%}")`} />
 
-Three changes, none of which alters the answer: cache the stable prefix, ask for a shorter reply,
-and stop sending context the model did not use. Together they take roughly two thirds off the
-bill.
+Three changes: cache the stable prefix, ask for a shorter reply, and stop sending passages the model
+did not use. Together they take almost three quarters off the bill, and caching does most of it.
+Caching cannot change an answer. The other two can, so run your evaluation before and after.
 
 <Callout type="ai" title="Why this matters for AI">
 Do this arithmetic *before* building. A per-request cost of half a cent is invisible in
-development and is $120,000 a year at a million requests a month — and the levers that fix it,
+development and is $60,000 a year at a million requests a month — and the levers that fix it,
 from module 6, are structural: what sits in the cacheable prefix, how much context you retrieve,
 how long the answer is. Retrofitting them means changing the prompt, which means re-running every
 evaluation. Ten minutes with this spreadsheet at design time is worth a quarter of engineering
@@ -181,39 +178,30 @@ later.
 
 ## Check it against the limits
 
-<Run id="prod-cap-8" code={`def plan(*, peak_requests_per_second, p95_seconds,
-         input_tokens, output_tokens,
-         request_limit_per_minute, token_limit_per_minute, headroom=0.7):
-    concurrency = peak_requests_per_second * p95_seconds
-    requests_per_minute = peak_requests_per_second * 60
-    tokens_per_minute = requests_per_minute * (input_tokens + output_tokens)
+<Run id="prod-cap-8" code={`# Example limits. Yours are in the Claude Console, and differ by model.
+LIMITS = {"requests": 4_000, "input tokens": 2_000_000, "output tokens": 400_000}
 
-    return {
-        "concurrency": round(concurrency),
-        "requests_per_minute": round(requests_per_minute),
-        "tokens_per_minute": round(tokens_per_minute),
-        "request_headroom": requests_per_minute / (request_limit_per_minute * headroom),
-        "token_headroom": tokens_per_minute / (token_limit_per_minute * headroom),
+def usage(*, peak_requests_per_second, uncached_input, output, headroom=0.7):
+    """Share of each per-minute limit used at peak, planning to 70% of the limit."""
+    per_minute = peak_requests_per_second * 60
+    demand = {
+        "requests": per_minute,
+        "input tokens": per_minute * uncached_input,
+        "output tokens": per_minute * output,
     }
+    return {name: (demand[name], demand[name] / (LIMITS[name] * headroom)) for name in LIMITS}
 
-result = plan(
-    peak_requests_per_second=12, p95_seconds=4.0,
-    input_tokens=7_200, output_tokens=180,
-    request_limit_per_minute=4_000, token_limit_per_minute=400_000,
-)
+for label, uncached_input in [("no caching", 7_200), ("6,000 tokens cached", 1_200)]:
+    print(f"--- {label}")
+    for name, (demand, share) in usage(
+        peak_requests_per_second=12, uncached_input=uncached_input, output=180
+    ).items():
+        verdict = "fits" if share <= 1.0 else f"OVER, {share:.1f}x the usable limit"
+        print(f"    {name:<14} {demand:>11,.0f} per minute   {share:>5.0%}   {verdict}")`} />
 
-print(f"concurrency needed:   {result['concurrency']}")
-print(f"requests per minute:  {result['requests_per_minute']:,}")
-print(f"tokens per minute:    {result['tokens_per_minute']:,}")
-print()
-for name in ["request_headroom", "token_headroom"]:
-    usage = result[name]
-    verdict = "fits" if usage <= 1.0 else f"OVER by {usage - 1:.0%}"
-    print(f"{name:<20} {usage:>6.2f} of the usable budget   {verdict}")
-
-print()
-print("The token limit binds first, as it usually does — one long request can")
-print("consume a minute's request budget many times over in tokens.")`} />
+Input tokens bind first, as they usually do. Look at what caching does here: tokens read from the cache
+do not count towards the input limit on current Claude models, so the same traffic goes from impossible
+to comfortable. Caching buys you capacity as well as money.
 
 <Callout type="tip">
 Plan against 70% of your published limit, not 100%. Traffic is bursty, retries add load exactly
@@ -223,24 +211,26 @@ fits at 100% does not fit.
 
 ## The whole plan on one page
 
-<Run id="prod-cap-9" code={`def capacity_plan(*, daily_active_users, requests_per_user_per_day, peak_multiplier,
+<Run id="prod-cap-9" code={`import math
+
+def capacity_plan(*, daily_active_users, requests_per_user_per_day, peak_multiplier,
                   p95_seconds, input_tokens, output_tokens, cache_hit_rate,
-                  input_rate, output_rate):
+                  input_rate, cache_read_rate, output_rate):
     daily_requests = daily_active_users * requests_per_user_per_day
     average_rate = daily_requests / 86_400
     peak_rate = average_rate * peak_multiplier
 
     cached = input_tokens * cache_hit_rate
     fresh = input_tokens - cached
-    per_request = (fresh * input_rate + cached * input_rate * 0.10
+    per_request = (fresh * input_rate + cached * cache_read_rate
                    + output_tokens * output_rate) / 1_000_000
 
     return {
         "daily requests": f"{daily_requests:,.0f}",
         "average rate": f"{average_rate:.2f}/s",
         "peak rate": f"{peak_rate:.2f}/s",
-        "concurrency at peak": f"{peak_rate * p95_seconds:.0f}",
-        "tokens per minute at peak": f"{peak_rate * 60 * (input_tokens + output_tokens):,.0f}",
+        "concurrency at peak": f"{math.ceil(peak_rate * p95_seconds)}",
+        "uncached input per minute": f"{peak_rate * 60 * fresh:,.0f} tokens",
         "cost per request": f"\\u0024{per_request:.5f}",
         "cost per user per month": f"\\u0024{per_request * requests_per_user_per_day * 30:.2f}",
         "cost per month": f"\\u0024{per_request * daily_requests * 30:,.2f}",
@@ -251,7 +241,7 @@ for label, users in [("pilot", 200), ("launch", 5_000), ("a good year", 100_000)
     for key, value in capacity_plan(
         daily_active_users=users, requests_per_user_per_day=8, peak_multiplier=4,
         p95_seconds=4.0, input_tokens=7_200, output_tokens=180, cache_hit_rate=0.85,
-        input_rate=5.00, output_rate=25.00,
+        input_rate=4.00, cache_read_rate=0.20, output_rate=20.00,
     ).items():
         print(f"    {key:<28} {value}")
     print()`} />
@@ -283,7 +273,7 @@ def fits(rate, latency, concurrency_limit):
 
 print(concurrency(12, 4.0))
 print(max_rate(20, 2.0))
-print(fits(12, 4.0, 40), fits(12, 4.0, 20))`}
+print(fits(12, 4.0, 60), fits(12, 4.0, 20))`}
   hint="concurrency = rate * latency; max_rate = concurrency / latency; fits compares the two."
   solution={`def concurrency(rate, latency):
     return rate * latency
@@ -301,7 +291,7 @@ def fits(rate, latency, concurrency_limit):
 
 print(concurrency(12, 4.0))
 print(max_rate(20, 2.0))
-print(fits(12, 4.0, 40), fits(12, 4.0, 20))`}
+print(fits(12, 4.0, 60), fits(12, 4.0, 20))`}
   tests={`assert concurrency(12, 4.0) == 48, f"12/s at 4s each needs 48 in flight, got {concurrency(12, 4.0)}."
 assert concurrency(1, 2.0) == 2
 assert concurrency(0, 5.0) == 0, "No traffic needs no concurrency."
@@ -332,10 +322,10 @@ assert max_rate(20, 1.0) == 2 * max_rate(20, 2.0), (
 <Exercise
   id="prod-cap-ex2"
   title="Exercise 2"
-  brief="Write <code>monthly_cost(...)</code>: the cost of a month of traffic, with a cache hit rate applied to the input tokens at one tenth the input rate."
+  brief="Write <code>monthly_cost(...)</code>: the cost of a month of traffic, with cached input tokens billed at 5% of the input rate, as on Opus 5.6."
   code={`def monthly_cost(*, daily_users, requests_per_user, input_tokens, output_tokens,
                  cache_hit_rate, input_rate, output_rate, days=30):
-    # cached = input_tokens * cache_hit_rate, billed at 10% of input_rate.
+    # cached = input_tokens * cache_hit_rate, billed at 5% of input_rate.
     # fresh  = the rest, billed in full. Output is billed at output_rate.
     # Rates are dollars per million tokens.
     # Return the total for 'days' days.
@@ -344,10 +334,10 @@ assert max_rate(20, 1.0) == 2 * max_rate(20, 2.0), (
 
 print(round(monthly_cost(daily_users=1000, requests_per_user=8,
                          input_tokens=7200, output_tokens=180, cache_hit_rate=0.0,
-                         input_rate=5.0, output_rate=25.0), 2))
+                         input_rate=4.0, output_rate=20.0), 2))
 print(round(monthly_cost(daily_users=1000, requests_per_user=8,
                          input_tokens=7200, output_tokens=180, cache_hit_rate=0.9,
-                         input_rate=5.0, output_rate=25.0), 2))`}
+                         input_rate=4.0, output_rate=20.0), 2))`}
   hint="Compute the per-request cost first, then multiply by daily_users * requests_per_user * days."
   solution={`def monthly_cost(*, daily_users, requests_per_user, input_tokens, output_tokens,
                  cache_hit_rate, input_rate, output_rate, days=30):
@@ -355,7 +345,7 @@ print(round(monthly_cost(daily_users=1000, requests_per_user=8,
     fresh = input_tokens - cached
     per_request = (
         fresh * input_rate
-        + cached * input_rate * 0.10
+        + cached * input_rate * 0.05
         + output_tokens * output_rate
     ) / 1_000_000
     return per_request * daily_users * requests_per_user * days
@@ -363,15 +353,15 @@ print(round(monthly_cost(daily_users=1000, requests_per_user=8,
 
 print(round(monthly_cost(daily_users=1000, requests_per_user=8,
                          input_tokens=7200, output_tokens=180, cache_hit_rate=0.0,
-                         input_rate=5.0, output_rate=25.0), 2))
+                         input_rate=4.0, output_rate=20.0), 2))
 print(round(monthly_cost(daily_users=1000, requests_per_user=8,
                          input_tokens=7200, output_tokens=180, cache_hit_rate=0.9,
-                         input_rate=5.0, output_rate=25.0), 2))`}
+                         input_rate=4.0, output_rate=20.0), 2))`}
   tests={`base = dict(daily_users=1000, requests_per_user=8, input_tokens=7200, output_tokens=180,
-            input_rate=5.0, output_rate=25.0)
+            input_rate=4.0, output_rate=20.0)
 
 uncached = monthly_cost(**base, cache_hit_rate=0.0)
-expected_per_request = (7200 * 5.0 + 180 * 25.0) / 1_000_000
+expected_per_request = (7200 * 4.0 + 180 * 20.0) / 1_000_000
 assert abs(uncached - expected_per_request * 1000 * 8 * 30) < 1e-6, (
     f"With no caching expect {expected_per_request * 1000 * 8 * 30:.4f}, got {uncached:.4f}."
 )
@@ -380,11 +370,11 @@ cached = monthly_cost(**base, cache_hit_rate=0.9)
 assert cached < uncached, "Caching must reduce the total."
 assert cached > 0, "It does not make it free."
 
-# 90% of the input at a tenth of the rate.
-per_request = ((720 * 5.0) + (6480 * 5.0 * 0.10) + (180 * 25.0)) / 1_000_000
+# 90% of the input at 5% of the rate.
+per_request = ((720 * 4.0) + (6480 * 4.0 * 0.05) + (180 * 20.0)) / 1_000_000
 assert abs(cached - per_request * 1000 * 8 * 30) < 1e-6, (
     f"Expected {per_request * 1000 * 8 * 30:.4f}, got {cached:.4f}. Cached input is billed "
-    "at 10% of the input rate."
+    "at 5% of the input rate."
 )
 
 # A full hit rate still bills output in full.
@@ -401,7 +391,7 @@ assert monthly_cost(**{**base, "daily_users": 0}, cache_hit_rate=0.9) == 0, "No 
 <Quiz
   question="You must serve 12 requests per second, and the p95 latency is 4 seconds. How many requests are in flight at peak?"
   choices={[
-    { text: "About 48 — concurrency is throughput times latency", correct: true, why: "Little's law. Size for the p95 rather than the median, because the slow requests are the ones holding slots." },
+    { text: "About 48 — concurrency is throughput times latency", correct: true, why: "Little's law. Using the p95 rather than the average leaves a margin for slow spells." },
     { text: "12, one per request per second", why: "That would hold only if each request finished within its second." },
     { text: "3, the rate divided by the latency", why: "Dividing gives a rate from a concurrency; here you need the product." },
     { text: "It cannot be worked out without the token counts", why: "Tokens drive cost and the rate limit; concurrency follows from rate and latency alone." },
@@ -414,7 +404,7 @@ assert monthly_cost(**{**base, "daily_users": 0}, cache_hit_rate=0.9) == 0, "No 
     { text: "Traffic is bursty and retries add load precisely when you are already at the limit", correct: true, why: "A deploy doubles clients briefly, a spike exceeds the average, and every 429 produces a retry — so plan against about 70% of the limit." },
     { text: "Published limits are approximate", why: "They are enforced fairly precisely; the problem is the variance in your own traffic." },
     { text: "The limit applies per region", why: "It may, but that is a detail of your account, not the reason for headroom." },
-    { text: "Because caching changes the token count", why: "Caching reduces cost; cached reads still count towards the limits." },
+    { text: "Because cached tokens use up the limit too", why: "On current Claude models, tokens read from the cache do not count towards the input limit. The problem is bursts, not caching." },
   ]}
 />
 
@@ -427,5 +417,6 @@ assert monthly_cost(**{**base, "daily_users": 0}, cache_hit_rate=0.9) == 0, "No 
 - A queue does not add capacity; it converts rejection into unbounded latency.
 - Build the cost model before building the system: caching, answer length and retrieved context
   are structural levers, and retrofitting them means re-running every evaluation.
-- Check requests per minute *and* tokens per minute against your limits, at about 70% of them.
+- Check requests, uncached input tokens and output tokens per minute against your limits, at about
+  70% of them.
 - Three numbers shape the plan: the peak multiplier, the cache hit rate and the p95.

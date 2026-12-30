@@ -41,7 +41,7 @@ print("age" in person, "country" in person)`} />
 
 <Callout type="ai" title="Why this matters for AI">
 API responses are dictionaries, and optional fields are genuinely optional. Reaching for
-<code>response["usage"]["cache_read_tokens"]</code> works right up until a response omits it.
+<code>response["usage"]["cache_read_input_tokens"]</code> works right up until a response omits it.
 <code>.get(..., 0)</code> on anything that might be missing turns a crash into a sensible
 default.
 </Callout>
@@ -102,7 +102,7 @@ Real data nests. This is exactly the shape of a JSON API response:
 
 <Run id="f-dict-8" code={`response = {
     "id": "msg_017",
-    "model": "claude-opus-5",
+    "model": "claude-opus-5-6",
     "content": [{"type": "text", "text": "Hello!"}],
     "usage": {"input_tokens": 412, "output_tokens": 37},
 }
@@ -115,7 +115,7 @@ total = response["usage"]["input_tokens"] + response["usage"]["output_tokens"]
 print(f"total tokens: {total}")
 
 # Safe navigation when the shape is not guaranteed:
-cached = response.get("usage", {}).get("cache_read_tokens", 0)
+cached = response.get("usage", {}).get("cache_read_input_tokens", 0)
 print(f"cached tokens: {cached}")`} />
 
 ## Building dictionaries

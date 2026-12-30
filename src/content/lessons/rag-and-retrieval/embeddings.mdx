@@ -33,13 +33,13 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 CORPUS = [
     "Retrieval augmented generation grounds answers in your own documents.",
-    "RAG systems fetch relevant passages before generating an answer.",
+    "Retrieval systems fetch passages from your documents before generating answers.",
     "Use 10 to 20 percent chunk overlap so sentences are not cut in half.",
     "Store embeddings as float32 to halve the memory they need.",
     "The cat sat on the mat in the afternoon sunshine.",
 ]
 
-vectoriser = TfidfVectorizer().fit(CORPUS)
+vectoriser = TfidfVectorizer(stop_words="english").fit(CORPUS)   # ignore "the", "in", ...
 vectors = vectoriser.transform(CORPUS).toarray().astype(np.float32)
 
 print("documents:", vectors.shape[0])
@@ -62,13 +62,13 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 CORPUS = [
     "Retrieval augmented generation grounds answers in your own documents.",
-    "RAG systems fetch relevant passages before generating an answer.",
+    "Retrieval systems fetch passages from your documents before generating answers.",
     "Use 10 to 20 percent chunk overlap so sentences are not cut in half.",
     "Store embeddings as float32 to halve the memory they need.",
     "The cat sat on the mat in the afternoon sunshine.",
 ]
 
-vectoriser = TfidfVectorizer().fit(CORPUS)
+vectoriser = TfidfVectorizer(stop_words="english").fit(CORPUS)
 
 def embed(texts):
     """Stand-in for an embedding model: text in, unit vectors out."""
@@ -85,13 +85,13 @@ print("pairwise similarity:")
 print(similarity.round(3))`} />
 
 Read the diagonal — every document is identical to itself at 1.0 — and then look at the
-off-diagonal entries. The two RAG sentences share vocabulary and score highest; the cat is
-orthogonal to everything.
+off-diagonal entries. The two retrieval sentences share several words and are the only pair that
+scores above zero; the cat has nothing in common with anything.
 
 <Callout type="tip">
 Normalise once, at index time, and every later query is a plain dot product. That is not an
-optimisation detail — it is why production vector databases store unit vectors and advertise
-"inner product" as their metric.
+optimisation detail — it is why many vector databases store unit vectors and offer
+"inner product" as a metric.
 </Callout>
 
 ## Ranking against a query
@@ -101,13 +101,13 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 CORPUS = [
     "Retrieval augmented generation grounds answers in your own documents.",
-    "RAG systems fetch relevant passages before generating an answer.",
+    "Retrieval systems fetch passages from your documents before generating answers.",
     "Use 10 to 20 percent chunk overlap so sentences are not cut in half.",
     "Store embeddings as float32 to halve the memory they need.",
     "The cat sat on the mat in the afternoon sunshine.",
 ]
 
-vectoriser = TfidfVectorizer().fit(CORPUS)
+vectoriser = TfidfVectorizer(stop_words="english").fit(CORPUS)
 
 def embed(texts):
     vectors = vectoriser.transform(texts).toarray().astype(np.float32)
@@ -131,27 +131,36 @@ That is a search engine: one matrix-vector product and an `argpartition`, exactl
 pattern from module 3.
 
 <Callout type="warning">
-Notice the second result of each query scoring well below the first, and the third barely scoring
-at all. Retrieval always returns *k* things, however irrelevant — a similarity floor is what stops
-a nonsense passage being handed to the model as context. That threshold is a real tuning decision,
-not a detail.
+Look at the second and third results of each query: they score zero and were returned anyway.
+Retrieval always returns *k* things, however irrelevant — a similarity floor is what stops a
+nonsense passage being handed to the model as context. That threshold is a real tuning decision, not
+a detail.
 </Callout>
+
+The second query also shows where word counting runs out. It found the right document only because
+both say "store"; to TF-IDF, "vectors" and "embeddings" are unrelated words. A learned embedding model
+places them close together, and that is what you pay it for.
 
 ## The real call
 
 With a hosted embedding model the shape is the same; only `embed` changes:
 
 ```python
-# An embedding model is a separate service from the chat model. Anthropic
-# recommends a dedicated provider such as Voyage AI; the shape below is
-# typical of all of them.
-def embed(texts: list[str]) -> np.ndarray:
-    response = embeddings_client.embed(
-        model="voyage-3",
-        input=texts,             # a batch, not one string at a time
-        input_type="document",   # or "query" — many models distinguish the two
+# An embedding model is a separate service from the chat model. Anthropic has
+# none of its own; this uses Voyage AI (pip install voyageai), and other
+# providers look much the same.
+import numpy as np
+import voyageai
+
+client = voyageai.Client()       # reads VOYAGE_API_KEY from the environment
+
+def embed(texts: list[str], input_type: str = "document") -> np.ndarray:
+    result = client.embed(
+        texts,                   # a batch, not one string at a time
+        model="voyage-4",
+        input_type=input_type,   # "document" to index, "query" to search
     )
-    vectors = np.array([item.embedding for item in response.data], dtype=np.float32)
+    vectors = np.array(result.embeddings, dtype=np.float32)
     return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 ```
 
@@ -224,22 +233,22 @@ Note the model name in the cache key. That is not decoration.
 Two models' vectors live in unrelated spaces. Comparing them produces a number, and the number is
 meaningless:
 
-<Run id="rag-emb-6" code={`import numpy as np
+<Run id="rag-emb-6" code={`import hashlib
+import numpy as np
 
-rng = np.random.default_rng(0)
-
-def fake_model(seed, text, dimensions=256):
+def fake_model(name, text, dimensions=256):
     """Two 'models': same text, same dimension, different learned space."""
-    local = np.random.default_rng(abs(hash(text)) % (2**31) + seed)
+    digest = hashlib.sha256(f"{name}:{text}".encode("utf-8")).digest()
+    local = np.random.default_rng(int.from_bytes(digest[:8], "big"))
     vector = local.normal(size=dimensions)
     return vector / np.linalg.norm(vector)
 
 text = "retrieval augmented generation"
-a = fake_model(0, text)
-b = fake_model(1, text)
+a = fake_model("A", text)
+b = fake_model("B", text)
 
 print("same text, model A vs model B:", round(float(a @ b), 4))
-print("same text, model A vs model A:", round(float(a @ fake_model(0, text)), 4))
+print("same text, model A vs model A:", round(float(a @ fake_model("A", text)), 4))
 print()
 print("A similarity near zero for identical text means the comparison is nonsense.")`} />
 
@@ -273,11 +282,11 @@ class Index:
             raise ValueError(f"query embedded with {model!r}, index built with {self.model!r}")
         return self.vectors @ vector
 
-index = Index("voyage-3", 8)
-index.add(np.ones((3, 8), dtype=np.float32) / np.sqrt(8), "voyage-3", 8)
+index = Index("voyage-4", 8)
+index.add(np.ones((3, 8), dtype=np.float32) / np.sqrt(8), "voyage-4", 8)
 print("added; index holds", index.vectors.shape)
 
-for model, dimensions in [("voyage-3", 16), ("some-other-model", 8)]:
+for model, dimensions in [("voyage-4", 16), ("some-other-model", 8)]:
     try:
         index.add(np.ones((1, dimensions), dtype=np.float32), model, dimensions)
     except ValueError as error:
@@ -395,10 +404,10 @@ class VectorStore:
         ...
 
 
-store = VectorStore("voyage-3", 4)
-store.add(np.eye(4, dtype=np.float32), "voyage-3")
+store = VectorStore("voyage-4", 4)
+store.add(np.eye(4, dtype=np.float32), "voyage-4")
 print(store.vectors.shape)
-print(store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-3"))`}
+print(store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-4"))`}
   hint="Two checks in each method, then np.vstack for add and a matrix-vector product for search."
   solution={`import numpy as np
 
@@ -423,28 +432,28 @@ class VectorStore:
         return self.vectors @ query_vector
 
 
-store = VectorStore("voyage-3", 4)
-store.add(np.eye(4, dtype=np.float32), "voyage-3")
+store = VectorStore("voyage-4", 4)
+store.add(np.eye(4, dtype=np.float32), "voyage-4")
 print(store.vectors.shape)
-print(store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-3"))`}
+print(store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-4"))`}
   tests={`import numpy as np
 
-store = VectorStore("voyage-3", 4)
-store.add(np.eye(4, dtype=np.float32), "voyage-3")
+store = VectorStore("voyage-4", 4)
+store.add(np.eye(4, dtype=np.float32), "voyage-4")
 assert store.vectors.shape == (4, 4), f"Four rows should have been added, got {store.vectors.shape}."
 
-store.add(np.eye(4, dtype=np.float32), "voyage-3")
+store.add(np.eye(4, dtype=np.float32), "voyage-4")
 assert store.vectors.shape == (8, 4), "A second add should append, not replace."
 
-scores = store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-3")
+scores = store.search(np.array([1.0, 0, 0, 0], dtype=np.float32), "voyage-4")
 assert np.asarray(scores).shape == (8,), f"One score per row, got {np.asarray(scores).shape}."
 assert abs(float(np.asarray(scores)[0]) - 1.0) < 1e-6, "The matching row should score 1.0."
 
 for call, why in [
     (lambda: store.add(np.eye(4, dtype=np.float32), "other-model"), "a different model must be refused"),
-    (lambda: store.add(np.eye(8, dtype=np.float32), "voyage-3"), "a wrong dimension must be refused"),
+    (lambda: store.add(np.eye(8, dtype=np.float32), "voyage-4"), "a wrong dimension must be refused"),
     (lambda: store.search(np.ones(4, dtype=np.float32), "other-model"), "a query from another model must be refused"),
-    (lambda: store.search(np.ones(8, dtype=np.float32), "voyage-3"), "a wrong-length query must be refused"),
+    (lambda: store.search(np.ones(8, dtype=np.float32), "voyage-4"), "a wrong-length query must be refused"),
 ]:
     try:
         call()

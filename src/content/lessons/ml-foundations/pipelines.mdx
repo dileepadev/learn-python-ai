@@ -235,8 +235,9 @@ prediction = model.predict(incoming_dataframe)
 ```
 
 One file holds the imputer's medians, the scaler's statistics, the encoder's categories and the
-classifier's coefficients. Pin the scikit-learn version alongside it — a pickle is not portable
-across major versions.
+classifier's coefficients. Pin the scikit-learn version alongside it: loading the file with any
+other version is not supported, and may fail or quietly give different answers. And only load files
+you trust — `joblib.load` can run code hidden inside the file.
 
 ## Try it yourself
 

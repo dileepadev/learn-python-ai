@@ -29,7 +29,7 @@ caching and structured output are all fields on this one request.
 <Run id="llm-api-1" code={`import json
 
 request = {
-    "model": "claude-opus-5",
+    "model": "claude-opus-5-6",
     "max_tokens": 16000,
     "system": "You are a terse assistant. Answer in one sentence.",
     "messages": [
@@ -54,7 +54,7 @@ import anthropic
 client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
 
 response = client.messages.create(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     system="You are a terse assistant. Answer in one sentence.",
     messages=[{"role": "user", "content": "What is a token?"}],
@@ -77,7 +77,7 @@ def recorded_response():
         id="msg_01XcD4p9wQ2",
         type="message",
         role="assistant",
-        model="claude-opus-5",
+        model="claude-opus-5-6",
         content=[SimpleNamespace(type="text", text="A token is a chunk of text the model reads and writes as one unit.")],
         stop_reason="end_turn",
         stop_sequence=None,
@@ -103,13 +103,15 @@ print()
 print("usage:", vars(response.usage))`} />
 
 `content` is a **list of blocks**, not a string. A plain answer is one `text` block; a reply that
-calls a tool has `tool_use` blocks; a reply with thinking enabled has `thinking` blocks first. So
-always iterate and check `block.type` rather than reaching for `content[0].text`:
+calls a tool has `tool_use` blocks; and when the model reasons before answering, `thinking` blocks
+come first. On current Claude models that is normal rather than exceptional, and the thinking text
+is empty unless you ask for a summary. So always iterate and check `block.type` rather than reaching
+for `content[0].text`:
 
 <Run id="llm-api-3" code={`from types import SimpleNamespace
 
 response = SimpleNamespace(content=[
-    SimpleNamespace(type="thinking", thinking="The user wants a definition..."),
+    SimpleNamespace(type="thinking", thinking=""),      # empty by default
     SimpleNamespace(type="text", text="A token is a chunk of text."),
 ])
 
@@ -131,10 +133,12 @@ Always check it before trusting the content:
     "tool_use": "Wants to call a tool. Execute it and send the result back.",
     "pause_turn": "A long server-side tool turn paused. Send it back to continue.",
     "refusal": "Declined on safety grounds. Check stop_details for the category.",
+    "schema_enforcement_failed": "Structured output did not match the schema. Discard and resend.",
+    "model_context_window_exceeded": "The conversation no longer fits. Shorten it.",
 }
 
 for reason, meaning in REASONS.items():
-    print(f"{reason:15} {meaning}")`} />
+    print(f"{reason:30} {meaning}")`} />
 
 <Run id="llm-api-5" code={`from types import SimpleNamespace
 
@@ -192,7 +196,7 @@ messages = []
 
 def ask(question):
     messages.append({"role": "user", "content": question})
-    reply = client.create(model="claude-opus-5", max_tokens=1024, messages=messages)
+    reply = client.create(model="claude-opus-5-6", max_tokens=1024, messages=messages)
     messages.append({"role": "assistant", "content": reply})
     return reply
 
@@ -230,11 +234,12 @@ print(f"a 50-turn chat costs {fifty_turns:,} input tokens, not {50 * 200:,}")`} 
 
 ## Usage, and what it costs
 
-<Run id="llm-api-8" code={`# Published rates, US dollars per million tokens.
+<Run id="llm-api-8" code={`# Published rates in December 2026, US dollars per million tokens. Check the
+# pricing page before you rely on them. Haiku costs more above 100,000 tokens.
 PRICING = {
-    "claude-opus-5":     {"input": 5.00,  "output": 25.00},
-    "claude-sonnet-5":   {"input": 2.00,  "output": 10.00},
-    "claude-haiku-4-5":  {"input": 1.00,  "output": 5.00},
+    "claude-opus-5-6":   {"input": 4.00, "output": 20.00},
+    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00},
+    "claude-haiku-5-5":  {"input": 0.10, "output": 0.50},
 }
 
 def cost(model, input_tokens, output_tokens):
@@ -269,7 +274,7 @@ class RecordedClient:
         )
 
 class Conversation:
-    def __init__(self, client, system=None, model="claude-opus-5"):
+    def __init__(self, client, system=None, model="claude-opus-5-6"):
         self.client = client
         self.system = system
         self.model = model
@@ -387,9 +392,9 @@ assert extract_text(odd) == "fine", (
   title="Exercise 2"
   brief="Write <code>call_cost(model, usage)</code> returning the dollar cost of one call, and <code>monthly(model, usage, calls)</code> for that many calls a month."
   code={`PRICING = {
-    "claude-opus-5":    {"input": 5.00,  "output": 25.00},
-    "claude-sonnet-5":  {"input": 2.00,  "output": 10.00},
-    "claude-haiku-4-5": {"input": 1.00,  "output": 5.00},
+    "claude-opus-5-6":   {"input": 4.00, "output": 20.00},
+    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00},
+    "claude-haiku-5-5":  {"input": 0.10, "output": 0.50},
 }
 
 def call_cost(model, usage):
@@ -407,9 +412,9 @@ for model in PRICING:
     print(f"{model:<18} {call_cost(model, usage):.5f}  {monthly(model, usage, 100_000):.2f}")`}
   hint="(input_tokens * rate_in + output_tokens * rate_out) / 1_000_000, and monthly is that times the number of calls."
   solution={`PRICING = {
-    "claude-opus-5":    {"input": 5.00,  "output": 25.00},
-    "claude-sonnet-5":  {"input": 2.00,  "output": 10.00},
-    "claude-haiku-4-5": {"input": 1.00,  "output": 5.00},
+    "claude-opus-5-6":   {"input": 4.00, "output": 20.00},
+    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00},
+    "claude-haiku-5-5":  {"input": 0.10, "output": 0.50},
 }
 
 def call_cost(model, usage):
@@ -427,29 +432,29 @@ for model in PRICING:
     print(f"{model:<18} {call_cost(model, usage):.5f}  {monthly(model, usage, 100_000):.2f}")`}
   tests={`usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000}
 
-assert abs(call_cost("claude-opus-5", usage) - 30.0) < 1e-9, (
-    f"A million in and a million out on Opus 5 is $5 + $25 = $30, got "
-    f"{call_cost('claude-opus-5', usage)}."
+assert abs(call_cost("claude-opus-5-6", usage) - 24.0) < 1e-9, (
+    f"A million in and a million out on Opus 5.6 is $4 + $20 = $24, got "
+    f"{call_cost('claude-opus-5-6', usage)}."
 )
-assert abs(call_cost("claude-haiku-4-5", usage) - 6.0) < 1e-9, (
-    f"Haiku 4.5 is $1 + $5 = $6, got {call_cost('claude-haiku-4-5', usage)}."
+assert abs(call_cost("claude-haiku-5-5", usage) - 0.6) < 1e-9, (
+    f"Haiku 5.5 is $0.10 + $0.50 = $0.60, got {call_cost('claude-haiku-5-5', usage)}."
 )
 
 small = {"input_tokens": 12_400, "output_tokens": 850}
-expected = (12_400 * 5.00 + 850 * 25.00) / 1_000_000
-assert abs(call_cost("claude-opus-5", small) - expected) < 1e-12, (
-    f"Expected {expected:.6f}, got {call_cost('claude-opus-5', small)}."
+expected = (12_400 * 4.00 + 850 * 20.00) / 1_000_000
+assert abs(call_cost("claude-opus-5-6", small) - expected) < 1e-12, (
+    f"Expected {expected:.6f}, got {call_cost('claude-opus-5-6', small)}."
 )
 
-assert abs(monthly("claude-opus-5", small, 100_000) - expected * 100_000) < 1e-6, (
+assert abs(monthly("claude-opus-5-6", small, 100_000) - expected * 100_000) < 1e-6, (
     "monthly should be the per-call cost times the number of calls."
 )
-assert abs(monthly("claude-sonnet-5", small, 0)) < 1e-12, "Zero calls cost nothing."
+assert abs(monthly("claude-sonnet-5-6", small, 0)) < 1e-12, "Zero calls cost nothing."
 
 # Output tokens must be the expensive ones.
 in_heavy = {"input_tokens": 1000, "output_tokens": 0}
 out_heavy = {"input_tokens": 0, "output_tokens": 1000}
-assert call_cost("claude-opus-5", out_heavy) > call_cost("claude-opus-5", in_heavy), (
+assert call_cost("claude-opus-5-6", out_heavy) > call_cost("claude-opus-5-6", in_heavy), (
     "Output tokens cost five times what input tokens do — check which rate goes where."
 )`}
 />

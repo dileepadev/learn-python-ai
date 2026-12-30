@@ -144,7 +144,7 @@ print("mean prompt length:")
 print(f"  answered {answered['prompt_tokens'].mean():7.0f} tokens")
 print(f"  dropped  {questions.loc[~questions['answered'], 'prompt_tokens'].mean():7.0f} tokens")`} />
 
-Reporting 0.72 over the answered subset is not a lie, but it answers a question nobody asked. The
+Reporting 0.74 over the answered subset is not a lie, but it answers a question nobody asked. The
 number a user experiences counts the failures.
 
 ## Small groups are noise
@@ -415,7 +415,7 @@ assert not trustworthy(340, 400, width=0.01), (
 <Quiz
   question="You check twenty subgroups for underperformance and find one that is clearly worse. What is the responsible next step?"
   choices={[
-    { text: "Treat it as a hypothesis and test it on fresh data before acting", correct: true, why: "Twenty tests at the 5% level produce a false positive about half the time, so the finding needs confirming on data you did not search." },
+    { text: "Treat it as a hypothesis and test it on fresh data before acting", correct: true, why: "If nothing real is going on, twenty tests at the 5% level still turn up at least one false positive about 64% of the time, so the finding needs confirming on data you did not search." },
     { text: "Open a ticket — the evidence is in the data", why: "The evidence is exactly what you would expect from noise once you have looked twenty times." },
     { text: "Report it, noting that you checked twenty subgroups", why: "Disclosure is better than silence but does not make an unreplicated finding actionable." },
     { text: "Re-run the same analysis to confirm", why: "Re-running on the same data reproduces the same noise; only new data tests the claim." },
