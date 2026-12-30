@@ -127,23 +127,24 @@ raw = np.column_stack([
 ])
 y = raw @ np.array([3.0, 0.01]) + rng.normal(0, 0.1, n)
 
-def descend(X, steps=300, learning_rate=1e-3):
+def descend(X, learning_rate, steps=300):
     w = np.zeros(X.shape[1])
     for _ in range(steps):
-        grad = X.T @ (2 * (X @ w - y) / len(y))
-        if not np.all(np.isfinite(grad)):
-            return None
-        w = w - learning_rate * grad
-    return np.mean((X @ w - y) ** 2)
+        w = w - learning_rate * (X.T @ (2 * (X @ w - y) / len(y)))
+        if np.abs(w).max() > 1e6:
+            return "diverged"
+    return f"loss {np.mean((X @ w - y) ** 2):.4f}   weights {w.round(3)}"
 
-scaled = (raw - raw.mean(axis=0)) / raw.std(axis=0)
+print("unscaled, lr 0.1:     ", descend(raw, 0.1))
+print("unscaled, lr 0.000001:", descend(raw, 1e-6))
 
-print("unscaled features:", descend(raw))
-print("scaled features:  ", round(descend(scaled), 8))`} />
+scaled = raw / raw.std(axis=0)        # now both features have the same spread
+print("scaled,   lr 0.1:     ", descend(scaled, 0.1))`} />
 
 With wildly different scales, a learning rate small enough to be stable for the large feature is
-far too small for the small one — so one weight barely moves. Standardising the features makes a
-single learning rate work for all of them.
+far too small for the small one — so the first weight has barely left zero when it should be 3. Once
+the features have the same spread, a single learning rate works for all of them. (The second weight
+looks different in the last line because it now multiplies a rescaled feature.)
 
 ## Stochastic and mini-batch
 
@@ -195,8 +196,9 @@ refinement of the loop you just wrote.
 
 ## Momentum
 
-Plain descent zig-zags across a narrow valley. Momentum keeps a running average of recent
-gradients, which cancels the zig-zag and accelerates along the floor of the valley:
+In a long, narrow valley, plain descent bounces between the steep sides and creeps along the floor.
+Momentum keeps a decaying running total of recent gradients. Steps that alternate in direction
+cancel out; steps that agree add up, so it accelerates along the floor:
 
 <Run id="ml-gd-6" code={`import numpy as np
 
@@ -222,13 +224,16 @@ def with_momentum(steps, learning_rate=0.3, beta=0.9):
     w = np.zeros(2)
     velocity = np.zeros(2)
     for _ in range(steps):
-        velocity = beta * velocity + (1 - beta) * gradient(w)
+        velocity = beta * velocity + gradient(w)
         w = w - learning_rate * velocity
     return w
 
 for steps in [50, 200, 1000]:
     print(f"after {steps:5} steps:  plain {loss(plain(steps)):.6f}   "
           f"momentum {loss(with_momentum(steps)):.6f}")`} />
+
+Same learning rate, same gradients. With `beta=0.9`, gradients that keep agreeing build up to a step
+about ten times larger, which is exactly what the shallow direction needed.
 
 ## Logistic regression by hand
 
@@ -441,6 +446,6 @@ assert np.allclose(full, expected), (
 - Standardise features before descending, or one learning rate cannot suit them all.
 - Mini-batch descent reshuffles each epoch and steps per batch; small batches mean many noisy
   steps, large batches few accurate ones.
-- Momentum averages recent gradients, cancelling the zig-zag across a narrow valley.
+- Momentum adds up recent gradients: disagreeing steps cancel, agreeing steps accelerate.
 - The cross-entropy gradient for logistic regression is `X.T @ (prediction - truth) / n`, and
   the logits must be clipped or the loss becomes `nan`.

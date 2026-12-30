@@ -61,8 +61,10 @@ print(f"mean {scores.mean():.4f} ± {scores.std():.4f}")`} />
 
 <Callout type="tip">
 Use `StratifiedKFold` for classification — it keeps each fold's class balance the same as the
-whole — and always pass `shuffle=True` with a `random_state`. Without shuffling, data that
-arrives sorted by class or by date produces folds that are nothing like each other.
+whole — and pass `shuffle=True` with a `random_state`. Without shuffling, data that arrives sorted
+by class or by source produces folds that are nothing like each other. The exception is data where
+order matters: to predict the future, use `TimeSeriesSplit`, which always trains on the past and
+tests on what came next.
 </Callout>
 
 `cross_validate` reports several metrics at once, and can hand back the training scores so you
@@ -152,14 +154,13 @@ X_rest, X_test, y_rest, y_test = train_test_split(X, y, test_size=0.2,
 
 pipeline = Pipeline([
     ("scale", StandardScaler()),
-    ("classify", LogisticRegression(max_iter=2000)),
+    ("classify", LogisticRegression(solver="liblinear", max_iter=2000)),
 ])
 
 # "step__parameter" reaches into a named step.
 grid = {
     "classify__C": [0.01, 0.1, 1.0, 10.0],
-    "classify__penalty": ["l1", "l2"],
-    "classify__solver": ["liblinear"],
+    "classify__l1_ratio": [0, 1],      # 0 is an L2 penalty, 1 is an L1 penalty
 }
 
 search = GridSearchCV(
@@ -209,7 +210,7 @@ With many parameters, a grid explodes combinatorially. Sampling a fixed budget u
 equally good setting for a fraction of the work:
 
 <Run id="ml-cv-7" code={`import numpy as np
-from scipy.stats import loguniform, randint
+from scipy.stats import randint
 from sklearn.datasets import make_classification
 from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier
@@ -428,7 +429,8 @@ assert search.best_score_ > 0.7, (
 ## Recap
 
 - One split gives one noisy number; k-fold gives a mean and a spread.
-- `StratifiedKFold(shuffle=True, random_state=...)` for classification, always.
+- `StratifiedKFold(shuffle=True, random_state=...)` for classification, unless the data is ordered in
+  time — then `TimeSeriesSplit`.
 - `cross_validate` reports several metrics and can return training scores, which is where the
   overfitting gap shows.
 - Cross-validate the **pipeline**, so scaling, imputation and feature selection are re-fitted

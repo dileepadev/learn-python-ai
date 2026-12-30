@@ -97,8 +97,8 @@ big = np.float32(1e30)
 print("float32 squared:", big * big)          # overflows to inf`} />
 
 <Callout type="ai" title="Why this matters for AI">
-A million embeddings of 1536 dimensions is 6.1 GB in float64 and 3.1 GB in float32 — the
-difference between fitting in memory and not. Embedding models emit roughly six significant
+A million embeddings of 1536 dimensions is 12.3 GB in float64 and 6.1 GB in float32 — the
+difference between fitting on a 16 GB laptop and not. Embedding models emit roughly six significant
 figures of meaningful signal, so float32 loses nothing you had, and float16 is standard for model
 weights. Store embeddings as float32 unless you have measured a reason not to.
 </Callout>
@@ -123,7 +123,7 @@ print(np.finfo(np.float32).max)`} />
 
 ## Reshaping
 
-`reshape` reinterprets the same numbers with a different shape. `-1` means "work this one out":
+`reshape` gives the same numbers a different shape. `-1` means "work this one out":
 
 <Run id="np-arr-8" code={`import numpy as np
 
@@ -306,7 +306,7 @@ assert _lines[-1] == "saved: 48", f"The last line should be 'saved: 48'. Got: {_
 <Quiz
   question="You store one million 1536-dimension embeddings. Why float32 rather than float64?"
   choices={[
-    { text: "It halves memory to about 3 GB, and embeddings carry nowhere near float64's precision anyway", correct: true, why: "The extra bits hold noise, not signal, so you pay 3 GB for nothing you can use." },
+    { text: "It halves memory from about 12 GB to about 6 GB, and embeddings carry nowhere near float64's precision anyway", correct: true, why: "The extra bits hold noise, not signal, so float64 costs another 6 GB for nothing you can use." },
     { text: "float64 cannot represent values between -1 and 1", why: "It represents them with more precision than float32, not less." },
     { text: "NumPy cannot allocate arrays larger than 4 GB", why: "There is no such limit; the constraint is the memory you actually have." },
     { text: "Cosine similarity requires float32", why: "It works in any float dtype — the choice is purely about memory against precision." },

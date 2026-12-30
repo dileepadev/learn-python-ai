@@ -236,7 +236,7 @@ for i, value in enumerate(values):
 
 print(smoothed.round(4))
 
-# For this particular case NumPy has an answer, but many recurrences do not:
+# A plain running total depends on the previous step too, but NumPy has that one built in:
 print(np.cumsum(values).round(4))`} />
 
 ## Try it yourself

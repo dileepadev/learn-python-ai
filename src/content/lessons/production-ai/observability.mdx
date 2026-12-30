@@ -102,7 +102,7 @@ def handle(question):
     request_id = "r-" + uuid.uuid4().hex[:8]
     emit("request.start", request_id=request_id, question=question)
     emit("retrieval", request_id=request_id, k=5, kept=2, top_score=0.81)
-    emit("generation", request_id=request_id, model="claude-opus-5",
+    emit("generation", request_id=request_id, model="claude-opus-5-6",
          input_tokens=1820, output_tokens=74)
     emit("request.end", request_id=request_id, outcome="answered", latency_ms=1342)
     return request_id
@@ -142,7 +142,7 @@ def span(name, request_id, **fields):
 
 request_id = "r-4f2a"
 
-with span("embed_query", request_id, model="voyage-3"):
+with span("embed_query", request_id, model="voyage-4"):
     time.sleep(0.01)
 
 with span("retrieve", request_id) as fields:
@@ -151,7 +151,7 @@ with span("retrieve", request_id) as fields:
     fields["kept"] = 4
 
 try:
-    with span("generate", request_id, model="claude-opus-5"):
+    with span("generate", request_id, model="claude-opus-5-6"):
         time.sleep(0.01)
         raise TimeoutError("upstream took too long")
 except TimeoutError:
@@ -160,6 +160,12 @@ except TimeoutError:
 The `yield fields` is what lets a stage record what it *found* as well as how long it took — the
 candidate count is only known inside the block.
 
+<Callout type="tip">
+Writing `span` yourself shows how little there is to it. In a real service, use OpenTelemetry: it
+passes the request id between services for you, most monitoring tools can read it, and it has agreed
+field names for model calls, so you do not have to invent any.
+</Callout>
+
 ## What to record for an LLM call
 
 <Run id="prod-obs-5" code={`FIELDS = [
@@ -167,7 +173,8 @@ candidate count is only known inside the block.
     ("model", "Which model actually served it. Changes more often than you expect."),
     ("prompt_version / prompt_hash", "Which prompt produced this. Essential for a diff."),
     ("input_tokens / output_tokens", "Cost, and the input growth that signals a context leak."),
-    ("cache_read_tokens / cache_write_tokens", "Whether caching is working at all."),
+    ("cache_read_input_tokens", "Zero on a repeated prompt means caching is not working."),
+    ("cache_creation_input_tokens", "Cache writes, which cost more than ordinary input."),
     ("stop_reason", "Distinguishes a finished answer from a truncation or a refusal."),
     ("latency_ms / time_to_first_token_ms", "The two latencies users experience differently."),
     ("retrieved / kept / top_score", "Why the answer had the context it had."),
@@ -402,7 +409,7 @@ assert isinstance(record["ms"], (int, float)) and record["ms"] >= 0, "Record a d
 
 RECORDS.clear()
 try:
-    with span("generate", model="claude-opus-5"):
+    with span("generate", model="claude-opus-5-6"):
         raise TimeoutError("too slow")
 except TimeoutError:
     pass
@@ -411,7 +418,7 @@ else:
 
 assert len(RECORDS) == 1, "A failing span must still be recorded."
 assert RECORDS[0]["status"] == "error", f"Got {RECORDS[0]['status']!r}."
-assert RECORDS[0]["model"] == "claude-opus-5", "Entry fields survive a failure."
+assert RECORDS[0]["model"] == "claude-opus-5-6", "Entry fields survive a failure."
 
 # Nested spans should produce two records, innermost first.
 RECORDS.clear()
@@ -437,7 +444,7 @@ assert [r["name"] for r in RECORDS] == ["inner", "outer"], (
   question="Which field most often explains a wrong answer in a RAG system?"
   choices={[
     { text: "The retrieval fields — what was retrieved, what was kept, and the top score", correct: true, why: "Most wrong answers are wrong context, and without those fields the failure is indistinguishable from a model problem." },
-    { text: "The model's temperature", why: "It affects phrasing far more than substance, and it rarely changes between requests." },
+    { text: "The effort setting", why: "Worth recording, but it is usually the same for every request, so it rarely explains one bad answer." },
     { text: "The total latency", why: "Useful for performance work, silent about correctness." },
     { text: "The log level", why: "It says how the line was classified, not what happened." },
   ]}

@@ -110,8 +110,8 @@ print(readings.assign(
 
 <Callout type="warning">
 Filling backwards on a time series leaks the future into the past — the value at minute 2 comes
-from minute 4, which had not happened yet. For anything you will train or backtest on, `ffill` is
-safe and `bfill` is not.
+from minute 4, which had not happened yet. `interpolate` leaks too, because it draws a line towards
+that same future value. For anything you will train or backtest on, use `ffill`.
 </Callout>
 
 <Callout type="ai" title="Why this matters for AI">
@@ -181,7 +181,7 @@ import numpy as np
 
 rng = np.random.default_rng(0)
 evaluations = pd.DataFrame({
-    "model": rng.choice(["claude-opus-5", "claude-haiku-4-5"], size=10_000),
+    "model": rng.choice(["claude-opus-5-6", "claude-haiku-5-5"], size=10_000),
     "tokens": rng.integers(100, 5000, size=10_000).astype(float),
 })
 evaluations.loc[rng.random(10_000) < 0.05, "tokens"] = np.nan
@@ -341,7 +341,7 @@ assert len(documents) == 5, "Leave the original frame unchanged — drop_duplica
 - `df.isna().sum()` counts gaps; `df.isna().mean()` gives the proportion, which is what to judge.
 - `dropna()` with no `subset` deletes a row for any gap anywhere — nearly always pass `subset=`.
 - `fillna` takes a constant or a per-column dict; `ffill` carries the last value forward,
-  `bfill` carries the future backwards and leaks it.
+  while `bfill` and `interpolate` both use future values and leak them.
 - Compute imputation statistics on the training set only.
 - `pd.to_numeric(..., errors="coerce")` and `pd.to_datetime(..., errors="coerce")` make bad rows
   visible as `NaN` instead of losing them.

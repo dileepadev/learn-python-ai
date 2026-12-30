@@ -18,8 +18,10 @@ Python does not enforce them; a checker does, before the code ever runs.
 
 ## Annotating
 
-<Run id="cp-type-1" code={`def chunk_count(text: str, size: int = 20) -> int:
-    return len(text.split()) // size + 1
+<Run id="cp-type-1" code={`import math
+
+def chunk_count(text: str, size: int = 20) -> int:
+    return math.ceil(len(text.split()) / size)
 
 print(chunk_count("one two three four five", size=2))
 print(chunk_count.__annotations__)`} />
@@ -121,7 +123,7 @@ that dictionary a shape without changing it into a class:
 class Usage(TypedDict):
     input_tokens: int
     output_tokens: int
-    cache_read_tokens: NotRequired[int]
+    cache_read_input_tokens: NotRequired[int]
 
 class Reply(TypedDict):
     id: str
@@ -135,7 +137,7 @@ def total_tokens(reply: Reply) -> int:
 
 reply: Reply = {
     "id": "msg_017",
-    "model": "claude-opus-5",
+    "model": "claude-opus-5-6",
     "text": "Hello!",
     "usage": {"input_tokens": 412, "output_tokens": 37},
 }
@@ -181,21 +183,22 @@ exactly how you want to describe "anything that can retrieve".
 
 <Run id="cp-type-9" code={`from typing import Literal
 
-type ModelName = Literal["claude-opus-5", "claude-haiku-4-5"]
+type ModelName = Literal["claude-opus-5-6", "claude-haiku-5-5"]
 type Scores = dict[str, float]
 
-def call(prompt: str, model: ModelName = "claude-opus-5") -> str:
+def call(prompt: str, model: ModelName = "claude-opus-5-6") -> str:
     return f"{model}: {prompt}"
 
 def best(scores: Scores) -> str:
     return max(scores, key=scores.get)
 
 print(call("Hello"))
-print(call("Hello", "claude-haiku-4-5"))
+print(call("Hello", "claude-haiku-5-5"))
 print(best({"a": 0.1, "b": 0.9}))`} />
 
 `Literal` restricts a value to a fixed set, so a typo in a model name is caught by the checker
-rather than by a 400 from the API. A `type` alias names a shape you use repeatedly.
+rather than by an error from the API. A `type` alias names a shape you use repeatedly. The `type`
+statement needs Python 3.12 or later; older code writes `Scores = dict[str, float]` instead.
 
 ## Hints are not enforced
 

@@ -53,10 +53,15 @@ latencies = [120, 95, 340, 110, 2100, 130, 105, 98]
 print("mean:  ", round(statistics.mean(latencies), 1))
 print("median:", statistics.median(latencies))
 print("stdev: ", round(statistics.stdev(latencies), 1))
-print("p95:   ", round(statistics.quantiles(latencies, n=20)[-1], 1))`} />
+# n=20 cuts the data into 5% steps, so the last cut is the 95th percentile.
+p95 = statistics.quantiles(latencies, n=20, method="inclusive")[-1]
+print("p95:   ", round(p95, 1))`} />
 
 The mean is 387 ms and the median is 115 ms. Report the median and a high percentile for
 latency — one slow request should not be allowed to describe the typical experience.
+`method="inclusive"` keeps the answer inside the range you measured; the default assumes the real
+world holds values more extreme than your sample, and here it would report a p95 above the slowest
+request.
 
 ## random, and seeding it
 
@@ -106,8 +111,8 @@ def cache_key(model, prompt, **options):
     payload = json.dumps({"model": model, "prompt": prompt, **options}, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
-print(cache_key("claude-opus-5", "Hi", temperature=0, max_tokens=64))
-print(cache_key("claude-opus-5", "Hi", max_tokens=64, temperature=0), "order does not matter")`} />
+print(cache_key("claude-opus-5-6", "Hi", effort="low", max_tokens=64))
+print(cache_key("claude-opus-5-6", "Hi", max_tokens=64, effort="low"), "order does not matter")`} />
 
 <Callout type="warning">
 `hash()`, the built-in, is **not** stable across processes — Python randomises string hashing for
@@ -122,7 +127,7 @@ backslashes reach the regex engine intact:
 
 <Run id="cp-std-5" code={`import re
 
-log = "run=42 model=claude-opus-5 latency=134ms tokens=412 status=ok"
+log = "run=42 model=claude-opus-5-6 latency=134ms tokens=412 status=ok"
 
 print(re.findall(r"(\\w+)=(\\S+)", log))
 print(dict(re.findall(r"(\\w+)=(\\S+)", log)))
@@ -184,9 +189,9 @@ Configuration and secrets come from the environment, never from the source file:
 <Run id="cp-std-8" code={`import os
 
 # Pretend the shell had already exported these.
-os.environ["MODEL"] = "claude-opus-5"
+os.environ["MODEL"] = "claude-opus-5-6"
 
-print("model:     ", os.environ.get("MODEL", "claude-haiku-4-5"))
+print("model:     ", os.environ.get("MODEL", "claude-haiku-5-5"))
 print("max tokens:", int(os.environ.get("MAX_TOKENS", "1024")))
 print("debug:     ", os.environ.get("DEBUG", "").lower() in {"1", "true", "yes"})
 
@@ -302,7 +307,7 @@ def cache_key(model, prompt, **options):
     ...
 
 
-print(cache_key("claude-opus-5", "Hi", temperature=0, max_tokens=64))`}
+print(cache_key("claude-opus-5-6", "Hi", effort="low", max_tokens=64))`}
   hint="json.dumps({...}, sort_keys=True) makes the string canonical; then hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]."
   solution={`import hashlib, json
 
@@ -311,26 +316,26 @@ def cache_key(model, prompt, **options):
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-print(cache_key("claude-opus-5", "Hi", temperature=0, max_tokens=64))`}
-  tests={`key = cache_key("claude-opus-5", "Hi", temperature=0, max_tokens=64)
+print(cache_key("claude-opus-5-6", "Hi", effort="low", max_tokens=64))`}
+  tests={`key = cache_key("claude-opus-5-6", "Hi", effort="low", max_tokens=64)
 
 assert isinstance(key, str), f"cache_key should return a string, got {type(key).__name__}."
 assert len(key) == 16, f"The key should be 16 characters, got {len(key)}."
 assert all(c in "0123456789abcdef" for c in key), f"Expected lowercase hex, got {key!r}."
 
-assert key == cache_key("claude-opus-5", "Hi", max_tokens=64, temperature=0), (
+assert key == cache_key("claude-opus-5-6", "Hi", max_tokens=64, effort="low"), (
     "Keyword order must not change the key — sort the keys before hashing."
 )
-assert key == cache_key("claude-opus-5", "Hi", temperature=0, max_tokens=64), (
+assert key == cache_key("claude-opus-5-6", "Hi", effort="low", max_tokens=64), (
     "The same inputs must always give the same key."
 )
-assert key != cache_key("claude-opus-5", "Hi", temperature=1, max_tokens=64), (
+assert key != cache_key("claude-opus-5-6", "Hi", effort="high", max_tokens=64), (
     "A different option value must give a different key."
 )
-assert key != cache_key("claude-haiku-4-5", "Hi", temperature=0, max_tokens=64), (
+assert key != cache_key("claude-haiku-5-5", "Hi", effort="low", max_tokens=64), (
     "A different model must give a different key."
 )
-assert key != cache_key("claude-opus-5", "Hello", temperature=0, max_tokens=64), (
+assert key != cache_key("claude-opus-5-6", "Hello", effort="low", max_tokens=64), (
     "A different prompt must give a different key."
 )
 `}

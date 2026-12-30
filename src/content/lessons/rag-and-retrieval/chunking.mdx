@@ -50,14 +50,14 @@ def fixed_chunks(text, size=100):
 for number, chunk in enumerate(fixed_chunks(DOCUMENT), start=1):
     print(f"[{number}] {chunk!r}")`} />
 
-Chunk boundaries land mid-word and mid-sentence. A query about overlap now has to match a chunk
-that begins "n is not cut in half" — and the chunk that contains the actual advice has lost the
-word "overlap" to its neighbour.
+Chunk boundaries land mid-word and mid-sentence. The advice about overlap is in the last chunk, which
+begins "ap matters: use 10 to 20 percent" — the other half of the word "overlap" was left behind in
+the chunk before it. A search for "overlap" now matches neither.
 
 ## Overlap
 
-Repeating a slice of each chunk in the next one means a sentence cut at a boundary still appears
-whole somewhere:
+Repeating a slice of each chunk in the next one gives a sentence cut at a boundary a second chance to
+appear whole:
 
 <Run id="rag-chunk-3" code={`DOCUMENT = (
     "Retrieval augmented generation grounds an answer in documents you control. "
@@ -88,8 +88,12 @@ print("words:", len(DOCUMENT.split()))
 print("chunks:", len(word_chunks(DOCUMENT)))
 print("duplication:", f"{sum(len(c.split()) for c in word_chunks(DOCUMENT)) / len(DOCUMENT.split()):.2f}x")`} />
 
-Overlap buys robustness and costs storage — every chunk is embedded, and the duplicated words are
-embedded twice. Ten to twenty per cent is the usual compromise.
+The third sentence is cut off at the end of chunk 1 and whole in chunk 2, which is the overlap working.
+The last sentence is longer than the overlap, so it is still cut. Overlap softens the problem; it
+does not solve it.
+
+It also costs storage — every chunk is embedded, and the duplicated words are embedded twice. Ten to
+twenty per cent is the usual compromise.
 
 <Callout type="warning">
 Two bugs live in that function and are worth naming. If `overlap >= size` the step is zero or
@@ -174,22 +178,23 @@ def recursive_split(text, size=120, separators=SEPARATORS):
         return [text[i:i + size] for i in range(0, len(text), size)]
 
     separator, rest = separators[0], separators[1:]
+    parts = text.split(separator)
+    # split() removes the separator. Put it back, or every full stop is lost.
+    parts = [part + separator for part in parts[:-1]] + parts[-1:]
+
     pieces, current = [], ""
-    for part in text.split(separator):
-        candidate = f"{current}{separator}{part}" if current else part
-        if len(candidate) <= size:
-            current = candidate
+    for part in parts:
+        if len((current + part).strip()) <= size:
+            current += part
         else:
-            if current:
-                pieces.append(current)
+            pieces.append(current)
             current = part
-    if current:
-        pieces.append(current)
+    pieces.append(current)
 
     output = []
-    for piece in pieces:
-        output.extend(recursive_split(piece, size, rest) if len(piece) > size else [piece.strip()])
-    return [p for p in output if p]
+    for piece in pieces:                     # still too long? try the next separator
+        output.extend(recursive_split(piece, size, rest))
+    return output
 
 DOCUMENT = (
     "Retrieval augmented generation grounds an answer in documents you control.\\n\\n"
@@ -223,10 +228,11 @@ class Chunk:
         return hashlib.sha256(f"{self.doc_id}\\u0000{self.text}".encode("utf-8")).hexdigest()[:16]
 
     @property
-    def tokens(self):
+    def words(self):
         return len(self.text.split())
 
-def chunk_document(doc_id, source_uri, markdown, size=120):
+def chunk_document(doc_id, source_uri, markdown, size=60):
+    """One chunk per section, or several of at most size words if it is long."""
     sections, heading, buffer = [], None, []
     for line in markdown.splitlines():
         match = re.match(r"^(#{1,6})\\s+(.*)$", line)
@@ -243,10 +249,9 @@ def chunk_document(doc_id, source_uri, markdown, size=120):
     for heading, body in sections:
         if not body:
             continue
-        for piece in [body[i:i + size] for i in range(0, len(body), size)]:
-            piece = piece.strip()
-            if not piece:
-                continue
+        words = body.split()
+        for start in range(0, len(words), size):
+            piece = " ".join(words[start:start + size])
             chunks.append(Chunk(piece, doc_id, heading, position, source_uri))
             position += 1
     return chunks
@@ -261,7 +266,7 @@ Use 10 to 20 percent overlap so a sentence is not cut in half at a boundary.
 """
 
 for chunk in chunk_document("guide", "docs://guide.md", DOCUMENT):
-    print(f"{chunk.chunk_id}  pos={chunk.position}  heading={chunk.heading!r}")
+    print(f"{chunk.chunk_id}  pos={chunk.position}  heading={chunk.heading!r}  words={chunk.words}")
     print(f"    {chunk.text[:70]}")`} />
 
 <Callout type="tip">

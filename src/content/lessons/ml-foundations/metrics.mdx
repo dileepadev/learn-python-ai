@@ -44,7 +44,9 @@ print("abusive requests the dummy caught:", int(dummy.predict(X_test)[y_test == 
 print("abusive requests the model caught:", int(model.predict(X_test)[y_test == 1].sum()),
       "of", int(y_test.sum()))`} />
 
-Both score around 0.97. One of them has never flagged anything.
+Both score 0.96, and neither catches a single abusive request. The model has learned that saying
+"benign" is nearly always right, which makes it as useless as the dummy — and accuracy hides that
+completely.
 
 ## The confusion matrix
 
@@ -99,9 +101,10 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3,
 model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
 
 print(classification_report(y_test, model.predict(X_test),
-                            target_names=["benign", "abusive"], digits=3))`} />
+                            target_names=["benign", "abusive"], digits=3,
+                            zero_division=0))      # nothing was flagged: call that 0`} />
 
-Read the `support` column: the metrics for the rare class are computed from a handful of
+The `abusive` row is all zeros, which is the fact the accuracy score hid. Read the `support` column too: the metrics for the rare class are computed from a handful of
 examples, so they are noisy. `macro avg` treats both classes equally; `weighted avg` weights by
 support and therefore looks almost exactly like accuracy.
 
@@ -117,17 +120,17 @@ from sklearn.metrics import precision_score, recall_score
 
 X, y = make_classification(n_samples=3000, n_features=8, n_informative=4,
                            weights=[0.95, 0.05], flip_y=0.02, random_state=0)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3,
-                                                     random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.3,
+                                                   random_state=0, stratify=y)
 model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
-scores = model.predict_proba(X_test)[:, 1]
+scores = model.predict_proba(X_val)[:, 1]
 
 print(f"{'threshold':>10} {'flagged':>8} {'precision':>10} {'recall':>8}")
 for threshold in [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9]:
     predicted = (scores >= threshold).astype(int)
     flagged = int(predicted.sum())
-    p = precision_score(y_test, predicted, zero_division=0)
-    r = recall_score(y_test, predicted, zero_division=0)
+    p = precision_score(y_val, predicted, zero_division=0)
+    r = recall_score(y_val, predicted, zero_division=0)
     print(f"{threshold:>10} {flagged:>8} {p:>10.3f} {r:>8.3f}")`} />
 
 <Callout type="ai" title="Why this matters for AI">
@@ -138,6 +141,10 @@ system that auto-refunds customers is the opposite: a false positive costs real 
 the threshold high and route the rest to a human. Decide which error you are buying down
 **before** you look at the curve.
 </Callout>
+
+Notice the names: the sweep runs on a **validation** set, not the test set. Choosing a threshold is
+part of building the model, so it uses up the data you choose it on. Keep a separate test set and
+measure the final choice there once.
 
 ## Precision-recall and ROC curves
 
@@ -202,14 +209,15 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 truth = np.array([100.0, 200.0, 300.0, 400.0, 500.0])
 close = np.array([110.0, 190.0, 310.0, 390.0, 510.0])
-one_disaster = np.array([100.0, 200.0, 300.0, 400.0, 900.0])
+one_disaster = np.array([100.0, 200.0, 300.0, 400.0, 550.0])
 
 for name, predicted in [("uniformly close", close), ("one huge error", one_disaster)]:
     mae = mean_absolute_error(truth, predicted)
     rmse = np.sqrt(mean_squared_error(truth, predicted))
     print(f"{name:18} MAE {mae:7.2f}   RMSE {rmse:7.2f}   R² {r2_score(truth, predicted):6.3f}")`} />
 
-Both have the same total absolute error. RMSE punishes the second far more, because squaring
+Both have the same total absolute error, so MAE cannot tell them apart. RMSE punishes the second
+more, because squaring
 makes one big miss count for more than several small ones. Choose accordingly: RMSE when a large
 error is disproportionately bad, MAE when errors should count equally.
 
@@ -276,7 +284,7 @@ assert int(tp) == 3 and int(fp) == 2 and int(fn) == 1 and int(tn) == 4, (
 <Exercise
   id="ml-met-ex2"
   title="Exercise 2"
-  brief="Find the <em>lowest</em> threshold from the list whose precision is at least 0.80, and put it in <code>chosen</code>. Set <code>chosen_recall</code> to the recall it achieves."
+  brief="On the validation set, find the <em>lowest</em> threshold from the list whose precision is at least 0.80, and put it in <code>chosen</code>. Set <code>chosen_recall</code> to the recall it achieves."
   code={`import numpy as np
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
@@ -285,10 +293,10 @@ from sklearn.metrics import precision_score, recall_score
 
 X, y = make_classification(n_samples=3000, n_features=8, n_informative=4,
                            weights=[0.9, 0.1], flip_y=0.02, random_state=0)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3,
-                                                     random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.3,
+                                                   random_state=0, stratify=y)
 model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
-scores = model.predict_proba(X_test)[:, 1]
+scores = model.predict_proba(X_val)[:, 1]
 
 thresholds = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 
@@ -305,10 +313,10 @@ from sklearn.metrics import precision_score, recall_score
 
 X, y = make_classification(n_samples=3000, n_features=8, n_informative=4,
                            weights=[0.9, 0.1], flip_y=0.02, random_state=0)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3,
-                                                     random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.3,
+                                                   random_state=0, stratify=y)
 model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
-scores = model.predict_proba(X_test)[:, 1]
+scores = model.predict_proba(X_val)[:, 1]
 
 thresholds = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 
@@ -316,9 +324,9 @@ chosen = None
 chosen_recall = None
 for threshold in thresholds:
     predicted = (scores >= threshold).astype(int)
-    if precision_score(y_test, predicted, zero_division=0) >= 0.80:
+    if precision_score(y_val, predicted, zero_division=0) >= 0.80:
         chosen = threshold
-        chosen_recall = recall_score(y_test, predicted, zero_division=0)
+        chosen_recall = recall_score(y_val, predicted, zero_division=0)
         break
 
 print("chosen:", chosen, "recall:", chosen_recall)`}
@@ -329,7 +337,7 @@ assert chosen is not None, "No threshold was chosen — at least one reaches 0.8
 assert chosen in thresholds, f"chosen should come from the list, got {chosen!r}."
 
 predicted = (scores >= chosen).astype(int)
-achieved = precision_score(y_test, predicted, zero_division=0)
+achieved = precision_score(y_val, predicted, zero_division=0)
 assert achieved >= 0.80, (
     f"Threshold {chosen} only reaches precision {achieved:.3f}, below the 0.80 target."
 )
@@ -338,13 +346,13 @@ assert achieved >= 0.80, (
 for lower in thresholds:
     if lower >= chosen:
         break
-    lower_precision = precision_score(y_test, (scores >= lower).astype(int), zero_division=0)
+    lower_precision = precision_score(y_val, (scores >= lower).astype(int), zero_division=0)
     assert lower_precision < 0.80, (
         f"Threshold {lower} already reaches precision {lower_precision:.3f} and would give more "
         f"recall than {chosen}. Take the lowest threshold that clears the bar."
     )
 
-expected_recall = recall_score(y_test, predicted, zero_division=0)
+expected_recall = recall_score(y_val, predicted, zero_division=0)
 assert abs(float(chosen_recall) - expected_recall) < 1e-9, (
     f"chosen_recall should be {expected_recall:.4f} at that threshold, got {chosen_recall!r}."
 )`}
@@ -363,7 +371,7 @@ assert abs(float(chosen_recall) - expected_recall) < 1e-9, (
 <Quiz
   question="A content filter must catch as much genuine abuse as possible; wrongly flagging a benign request is a minor annoyance. Which way do you move the threshold, and what do you buy?"
   choices={[
-    { text: "Lower it — accepting worse precision in exchange for higher recall", correct: true, why: "A lower threshold flags more requests, catching more real abuse while letting more benign ones through the filter." },
+    { text: "Lower it — accepting worse precision in exchange for higher recall", correct: true, why: "A lower threshold flags more requests, catching more real abuse at the cost of wrongly flagging more benign ones." },
     { text: "Raise it — higher precision means fewer mistakes overall", why: "Raising it reduces false positives but misses more abuse, which is the expensive error here." },
     { text: "Leave it at 0.5, which is balanced", why: "0.5 is an arbitrary default, not a balance point — it reflects no judgement about what each error costs." },
     { text: "Move it until accuracy is maximised", why: "Maximising accuracy on imbalanced data pushes the threshold towards never flagging anything." },
@@ -376,7 +384,7 @@ assert abs(float(chosen_recall) - expected_recall) < 1e-9, (
 - Everything comes from the confusion matrix. Precision: when it says yes, is it right. Recall:
   of everything that was a yes, how much did it find.
 - The threshold is a product decision, driven by what each kind of error costs. `predict` just
-  uses 0.5.
+  uses 0.5. Choose it on validation data, never on the test set.
 - On imbalanced data prefer average precision over ROC-AUC — a random model's AP is the positive
   rate, not 0.5.
 - RMSE punishes a single large error more than MAE does; pick the one matching what actually

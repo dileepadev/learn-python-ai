@@ -79,7 +79,7 @@ for reply in replies:
         print("bad: ", first["type"], "-", first["msg"])`} />
 
 The last two are the failures that matter. One is missing a required field; the other wrapped the
-JSON in prose, which is exactly what a model does when you ask nicely instead of constraining it.
+JSON in prose, which is what models tend to do when you ask nicely instead of constraining them.
 
 ## Constraining fields
 
@@ -222,42 +222,67 @@ class Ticket(BaseModel):
     urgency: int
     summary: str
 
-# messages.parse validates the response against the model for you.
+# messages.parse builds the schema from the class and validates the reply for you.
 response = client.messages.parse(
-    model="claude-opus-5",
-    max_tokens=1024,
+    model="claude-opus-5-6",
+    max_tokens=4096,
     messages=[{"role": "user", "content": "I was charged twice in March"}],
-    output_config={"format": Ticket},
+    output_format=Ticket,
 )
 
-ticket = response.parsed_content      # already a Ticket instance
+if response.stop_reason != "end_turn":
+    raise RuntimeError(f"no usable output: {response.stop_reason}")
+
+ticket = response.parsed_output       # already a Ticket instance
 print(ticket.category, ticket.urgency)
 ```
 
-The lower-level form passes the schema directly on `messages.create`:
+The lower-level form passes a schema you wrote yourself to `messages.create`:
 
 ```python
+import json
+
 response = client.messages.create(
-    model="claude-opus-5",
-    max_tokens=1024,
+    model="claude-opus-5-6",
+    max_tokens=4096,
     messages=[{"role": "user", "content": "I was charged twice in March"}],
     output_config={
         "format": {
             "type": "json_schema",
-            "schema": Ticket.model_json_schema(),
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string", "enum": ["billing", "bug", "docs"]},
+                    "urgency": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
+                },
+                "required": ["category", "urgency"],
+                "additionalProperties": False,
+            },
         }
     },
 )
+
+if response.stop_reason == "end_turn":
+    text = next(block.text for block in response.content if block.type == "text")
+    print(json.loads(text))
 ```
 
 <Callout type="warning">
-It is `output_config={"format": ...}`. The older top-level `output_format` parameter is
-deprecated — if you have seen it in an example, that example predates the change. Structured
-output is also incompatible with citations on document blocks, which returns a 400.
+The two calls name the setting differently: `parse` takes `output_format=` with your class, and
+`create` takes `output_config={"format": ...}` with a schema. The API also supports only part of
+JSON Schema. Every object needs `additionalProperties: false`, and number limits such as `minimum`
+and `maximum` are rejected with a 400 — so do not paste `model_json_schema()` into `create`
+unchanged. `parse` rewrites the schema for you and checks those limits when the reply arrives.
 </Callout>
 
-The same constraint applies to tool arguments. `strict: true` on a tool definition guarantees the
-`input` validates against your schema:
+Look at `stop_reason` before you read the result. Only `end_turn` promises complete JSON. A reply
+that hit `max_tokens` is cut off, a `refusal` may not follow your schema, and
+`schema_enforcement_failed` means the API could not make the output match, so discard it and send
+the request again. Structured output cannot be combined with the API's built-in citations; asking for
+both returns a 400.
+
+The same constraint applies to tool arguments. With `strict: true` on a tool definition, the `input`
+of a completed tool call matches your schema:
 
 ```python
 tools = [{
@@ -268,7 +293,7 @@ tools = [{
         "type": "object",
         "properties": {
             "category": {"type": "string", "enum": ["billing", "bug", "docs"]},
-            "urgency": {"type": "integer", "minimum": 1, "maximum": 5},
+            "urgency": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
         },
         "required": ["category", "urgency"],
         "additionalProperties": False,
@@ -276,8 +301,9 @@ tools = [{
 }]
 ```
 
-`additionalProperties: false` and a complete `required` list are not optional with `strict` — the
-API rejects a schema without them.
+The same schema rules apply: `additionalProperties: false` is compulsory, and `enum` stands in for a
+minimum and maximum. List every property in `required` too. If a value may be missing, allow `null`
+for it, so the model can say "not given" instead of inventing something.
 
 ## Validate anyway
 
@@ -338,7 +364,7 @@ class RecordedClient:
 def extract(client, ticket_text, attempts=2):
     messages = [{"role": "user", "content": ticket_text}]
     for attempt in range(attempts):
-        response = client.create(model="claude-opus-5", max_tokens=512, messages=messages)
+        response = client.create(model="claude-opus-5-6", max_tokens=4096, messages=messages)
         raw = "".join(b.text for b in response.content if b.type == "text")
         try:
             return Ticket.model_validate_json(raw)
@@ -346,7 +372,7 @@ def extract(client, ticket_text, attempts=2):
             if attempt == attempts - 1:
                 raise
             problems = "; ".join(item["msg"] for item in error.errors())
-            messages.append({"role": "assistant", "content": raw})
+            messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": f"That failed validation: {problems}. Reply with JSON only."})
     return None
 
@@ -511,7 +537,7 @@ assert review is None and "score" in repair, (
 <Quiz
   question="What does `strict: true` on a tool definition require, and what does it guarantee?"
   choices={[
-    { text: "Requires additionalProperties: false and a complete required list; guarantees the tool input validates against the schema", correct: true, why: "Without those two the schema is rejected; with them you stop writing defensive parsing for every tool argument." },
+    { text: "Requires a schema with additionalProperties: false; a completed tool call's input then matches the schema", correct: true, why: "Without it the API rejects the schema; with it you stop writing defensive parsing for every tool argument. Still check that stop_reason is tool_use before running the tool." },
     { text: "Requires nothing, and guarantees the tool is always called", why: "Forcing a call is tool_choice, a different setting — and strict does have schema requirements." },
     { text: "Requires a Pydantic model and guarantees type coercion", why: "The schema can come from anywhere, and nothing is coerced — it is constrained at generation time." },
     { text: "Requires streaming to be enabled", why: "Streaming is unrelated to strict tool schemas." },
@@ -526,8 +552,8 @@ assert review is None and "score" in repair, (
   the descriptions reach the model.
 - Use `default_factory=list` for mutable defaults, and validators for the invariants a type
   cannot express.
-- Constrain generation with `output_config={"format": ...}`, or let `client.messages.parse()`
-  validate for you. The old `output_format` parameter is deprecated.
-- `strict: true` on a tool needs `additionalProperties: false` and a full `required` list.
+- Let `client.messages.parse(output_format=YourModel)` build the schema and validate the reply, or
+  send your own schema with `output_config={"format": ...}`. Check `stop_reason` first.
+- `strict: true` on a tool needs `additionalProperties: false`; list every property in `required`.
 - Validate anyway, and turn the validation error into a repair message. One retry is usually
   enough.

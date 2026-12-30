@@ -178,26 +178,26 @@ fig.suptitle("Run 42")`} />
 
 ## Log scales
 
-When values span orders of magnitude, a linear axis shows you one bar and four invisible ones:
+When values span orders of magnitude, a linear axis shows you one bar and three invisible ones:
 
 <Run id="dw-plot-7" code={`import matplotlib.pyplot as plt
 
-models = ["embed", "haiku", "sonnet", "opus", "opus-thinking"]
-cost_per_million = [0.02, 0.8, 3.0, 15.0, 75.0]
+sources = ["email", "report", "novel", "company wiki"]
+tokens = [200, 8_000, 120_000, 4_000_000]
 
 fig, axes = plt.subplots(1, 2, figsize=(8, 3.2))
 
-axes[0].bar(models, cost_per_million)
+axes[0].bar(sources, tokens)
 axes[0].set_title("linear")
 axes[0].tick_params(axis="x", rotation=45)
 
-axes[1].bar(models, cost_per_million)
+axes[1].bar(sources, tokens)
 axes[1].set_yscale("log")
 axes[1].set_title("log")
 axes[1].tick_params(axis="x", rotation=45)
 
 for ax in axes:
-    ax.set_ylabel("USD per million tokens")`} />
+    ax.set_ylabel("tokens")`} />
 
 ## Plotting a time series
 

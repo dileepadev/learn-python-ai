@@ -209,7 +209,8 @@ print("truly useful:", [0, 1, 2, 3, 4])`} />
 <Callout type="warning">
 Regularisation compares coefficients across features, so the features must be on comparable
 scales. Always put a `StandardScaler` before a penalised model — otherwise the penalty falls
-almost entirely on whichever feature happens to be measured in small units.
+almost entirely on whichever feature happens to have small values, because it needs the largest
+coefficient.
 </Callout>
 
 In `LogisticRegression` and the support vector machines, the parameter is `C`, which is the
@@ -275,8 +276,9 @@ for depth in [1, 2, 3, 5, 10]:
     bias_squared, variance = spread_over_samples(depth)
     print(f"{depth:>6} {bias_squared:>9.4f} {variance:>10.4f} {bias_squared + variance:>9.4f}")`} />
 
-Bias falls and variance rises with depth, and their sum has a minimum in the middle. That
-minimum is what every choice in this lesson is looking for.
+Bias falls steeply as the trees get deeper, and from depth 3 onwards variance climbs. (Very shallow
+trees wobble too, because their one or two splits can land in quite different places.) The total has
+a minimum in the middle, and that minimum is what every choice in this lesson is looking for.
 
 ## Try it yourself
 

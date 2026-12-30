@@ -45,7 +45,7 @@ base.mkdir(parents=True, exist_ok=True)      # no error if it already exists
 
 for name in ["baseline", "tuned"]:
     (base / name).mkdir(exist_ok=True)
-    (base / name / "score.txt").write_text("0.88\\n")
+    (base / name / "score.txt").write_text("0.88\\n", encoding="utf-8")
 
 print("exists:   ", base.exists())
 print("is a dir: ", base.is_dir())
@@ -87,7 +87,8 @@ print("closed after the block?", handle.closed)`} />
 <Callout type="warning">
 Always pass `encoding="utf-8"`. Without it Python uses the platform default, which differs
 between your laptop and the training machine — and the first non-ASCII character in the corpus
-turns into a `UnicodeDecodeError` on one of them.
+turns into a `UnicodeDecodeError` on one of them. Python 3.15 makes UTF-8 the default everywhere,
+but until every machine you run on has it, say it yourself.
 </Callout>
 
 The modes you actually need: `"r"` read (the default), `"w"` write and truncate, `"a"` append,
@@ -95,12 +96,12 @@ The modes you actually need: `"r"` read (the default), `"w"` write and truncate,
 
 <Run id="cp-file-5" code={`from pathlib import Path
 
-Path("counts.txt").write_text("start\\n")
+Path("counts.txt").write_text("start\\n", encoding="utf-8")
 
 with open("counts.txt", "a", encoding="utf-8") as handle:
     handle.write("appended\\n")
 
-print(Path("counts.txt").read_text())`} />
+print(Path("counts.txt").read_text(encoding="utf-8"))`} />
 
 ## Streaming a big file
 
@@ -113,7 +114,7 @@ with open("corpus.txt", "w", encoding="utf-8") as handle:
         handle.write(f"document {n} with some words in it\\n")
 
 # Never do this on a real corpus:
-#   text = Path("corpus.txt").read_text()
+#   text = Path("corpus.txt").read_text(encoding="utf-8")
 
 total_words = 0
 lines = 0
@@ -131,7 +132,7 @@ print(f"{lines:,} lines, {total_words:,} words, one line in memory at a time")`}
 <Run id="cp-file-7" code={`import json
 
 response = {
-    "model": "claude-opus-5",
+    "model": "claude-opus-5-6",
     "usage": {"input_tokens": 412, "output_tokens": 37},
     "stop_reason": "end_turn",
     "cached": None,
@@ -164,12 +165,12 @@ Reading and writing a JSON file uses `dump` and `load` — the same names withou
 <Run id="cp-file-9" code={`import json
 from pathlib import Path
 
-config = {"model": "claude-opus-5", "max_tokens": 1024, "temperature": 0.0}
+config = {"model": "claude-opus-5-6", "max_tokens": 1024, "effort": "low"}
 
 with open("config.json", "w", encoding="utf-8") as handle:
     json.dump(config, handle, indent=2)
 
-print(Path("config.json").read_text())
+print(Path("config.json").read_text(encoding="utf-8"))
 
 with open("config.json", encoding="utf-8") as handle:
     loaded = json.load(handle)
@@ -178,7 +179,8 @@ print(loaded["max_tokens"] + 1)`} />
 
 ## What JSON cannot hold
 
-Sets, dates, bytes and NumPy numbers all fail. `default=` gives you a last-resort converter:
+Sets, dates and bytes all fail, and so do NumPy arrays and most NumPy numbers, such as the
+`np.int64` you get from summing an array. `default=` gives you a last-resort converter:
 
 <Run id="cp-file-10" raises="TypeError" code={`import json
 from datetime import datetime
@@ -228,7 +230,7 @@ with open("eval.jsonl", "w", encoding="utf-8") as handle:
     for example in examples:
         handle.write(json.dumps(example, ensure_ascii=False) + "\\n")
 
-print(Path("eval.jsonl").read_text())
+print(Path("eval.jsonl").read_text(encoding="utf-8"))
 
 # Reading it back, one record at a time:
 with open("eval.jsonl", encoding="utf-8") as handle:

@@ -34,7 +34,7 @@ for failure, retry, reason in POLICY:
     print(f"{failure:<28} {str(retry):>6}  {reason}")
 
 print()
-print("Retrying a 400 costs money and time to receive the same error.")`} />
+print("Retrying a 400 spends time, and part of your rate limit, on the same error.")`} />
 
 ## Exponential backoff
 
@@ -49,7 +49,7 @@ for attempt, delay in enumerate(delays(8), start=1):
 
 print()
 print(f"total wait across 8 attempts: {sum(delays(8)):.1f}s")
-print("The cap matters: without it, attempt 12 would wait over an hour.")`} />
+print("The cap matters: without it, attempt 12 alone would wait 17 minutes.")`} />
 
 ## Jitter
 
@@ -96,12 +96,13 @@ When the service tells you how long to wait, that beats any schedule you invente
 
 <Run id="prod-retry-4" code={`import random
 
-def next_delay(attempt, headers, rng, base=0.5, cap=60.0):
-    """Retry-After wins. Otherwise exponential backoff with full jitter."""
+def next_delay(attempt, headers, rng, base=0.5, cap=60.0, patience=120.0):
+    """Retry-After wins. Otherwise backoff with full jitter. None means give up."""
     retry_after = headers.get("retry-after")
     if retry_after is not None:
         try:
-            return min(cap, float(retry_after))
+            wait = float(retry_after)
+            return wait if wait <= patience else None
         except ValueError:
             pass                       # a date form; fall through to backoff
     return min(cap, rng.uniform(0, base * 2 ** attempt))
@@ -111,11 +112,15 @@ cases = [
     (0, {"retry-after": "12"}, "the service said 12 seconds"),
     (0, {}, "no header: jittered backoff"),
     (3, {}, "attempt 4: a larger window to draw from"),
-    (0, {"retry-after": "9999"}, "capped at 60"),
+    (0, {"retry-after": "9999"}, "nearly three hours: give up and say so"),
 ]
 
 for attempt, headers, note in cases:
-    print(f"{next_delay(attempt, headers, rng):6.2f}s   {note}")`} />
+    delay = next_delay(attempt, headers, rng)
+    print(f"{'give up' if delay is None else f'{delay:6.2f}s'}   {note}")`} />
+
+Do not shorten the wait the service asked for. Coming back after 60 seconds when it said 9,999 earns
+another 429, and nothing else. Either wait that long, or fail now and tell the caller when to come back.
 
 ## A complete retry wrapper
 
@@ -145,7 +150,7 @@ def call_with_retry(operation, *, attempts=5, base=0.01, cap=1.0,
             if attempt == attempts - 1:
                 history.append((attempt, "gave up", 0.0))
                 raise
-            delay = (min(cap, float(error.retry_after)) if error.retry_after is not None
+            delay = (float(error.retry_after) if error.retry_after is not None
                      else min(cap, rng.uniform(0, base * 2 ** attempt)))
             if time.perf_counter() - started + delay > total_budget:
                 history.append((attempt, "out of budget", delay))
@@ -178,6 +183,12 @@ except Permanent as error:
 
 Three things there are worth copying: a **total time budget** as well as an attempt count, honouring
 `retry_after` when the service supplies one, and never retrying a `Permanent`.
+
+<Callout type="tip">
+The Anthropic SDK already does this. It retries connection errors, 429s and server errors twice by
+default, with backoff, and obeys `Retry-After`; `Anthropic(max_retries=5)` changes the count. If you
+wrap your own loop around it, set `max_retries=0`, or five attempts of yours become fifteen requests.
+</Callout>
 
 ## Rate-limiting yourself
 
@@ -228,8 +239,8 @@ with a capacity of five means "five instantly, then one every 200 ms".
 <Callout type="ai" title="Why this matters for AI">
 Model APIs rate limit on two axes at once — requests per minute *and* tokens per minute — and the
 token limit is usually the one you hit first, because one long request can consume a minute's
-budget. Run two buckets, take from both, and estimate the token cost before sending with
-`count_tokens`. A client that stays just under the limit finishes a batch faster than one that
+budget. Run two buckets, estimate the token cost before sending with `count_tokens`, and check both
+buckets before spending from either. A client that stays just under the limit finishes a batch faster than one that
 sprints into a wall of 429s and then backs off, because the retries add latency that the throttled
 client never pays.
 </Callout>
@@ -238,30 +249,34 @@ client never pays.
     def __init__(self, rate, capacity, now=0.0):
         self.rate, self.capacity = rate, capacity
         self.tokens, self.updated = float(capacity), now
-    def take(self, now, amount=1.0):
+    def has(self, now, amount):
         elapsed = max(0.0, now - self.updated)
         self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)
         self.updated = now
-        if self.tokens >= amount:
-            self.tokens -= amount
-            return True
-        return False
+        return self.tokens >= amount
+    def spend(self, amount):
+        self.tokens -= amount
 
-requests = TokenBucket(rate=2, capacity=4)          # 2 requests/second
+requests = TokenBucket(rate=2, capacity=3)          # 2 requests/second
 tokens = TokenBucket(rate=2000, capacity=4000)      # 2000 tokens/second
 
-def may_send(now, estimated_tokens):
-    """Both budgets must allow it."""
-    if not requests.take(now, 1):
-        return False, "request limit"
-    if not tokens.take(now, estimated_tokens):
-        return False, "token limit"
-    return True, "sent"
+def send(now, estimated_tokens):
+    """Check both budgets first, then spend from both."""
+    if not requests.has(now, 1):
+        return "held: request limit"
+    if not tokens.has(now, estimated_tokens):
+        return "held: token limit"
+    requests.spend(1)
+    tokens.spend(estimated_tokens)
+    return "sent"
 
-for tick, size in enumerate([500, 500, 3000, 500, 500]):
-    now = tick * 0.2
-    allowed, why = may_send(now, size)
-    print(f"t={now:.1f}s  {size:>5} tokens  {'sent' if allowed else 'held: ' + why}")`} />
+for tick, size in enumerate([500, 3000, 1500, 500, 200]):
+    now = tick * 0.1
+    print(f"t={now:.1f}s  {size:>5} tokens  {send(now, size)}")`} />
+
+The third request is held by the token limit and the fifth by the request limit. Checking first matters:
+if the third had spent a request token before being refused, the fourth would have been held for a
+request that was never sent.
 
 ## Circuit breaker
 

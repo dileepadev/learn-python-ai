@@ -59,13 +59,13 @@ name = "rag-service"
 version = "0.4.2"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=0.70,<1.0",
-    "fastapi>=0.115",
+    "anthropic>=2.0,<3.0",
+    "fastapi[standard]>=0.115,<1.0",
     "numpy>=2.0",
     "pydantic>=2.7,<3",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8.0", "mypy>=1.10", "ruff>=0.6"]
 
 [project.scripts]
@@ -90,6 +90,9 @@ print(PYPROJECT.strip())`} />
 
 The constraints say what the code is *compatible with*. `>=2.7,<3` for Pydantic means "any 2.x
 from 2.7", which lets a security fix in without letting a breaking 3.0 in.
+
+`[dependency-groups]` holds the tools you need to work on the project. They are never installed for the
+people who use it.
 
 <Callout type="tip">
 Set an upper bound on anything that has broken you before, and on anything pre-1.0 — where minor
@@ -127,7 +130,7 @@ artefact. It is generated, committed, and refreshed deliberately:
 
 ```bash
 uv lock                     # resolve and write uv.lock
-uv sync                     # install exactly what the lock says
+uv sync --locked            # install exactly that, or fail if the lock is out of date
 uv lock --upgrade-package numpy   # move one dependency on purpose
 ```
 
@@ -149,18 +152,19 @@ wrong place.
 ```dockerfile
 FROM python:3.12-slim AS build
 WORKDIR /app
+RUN pip install --no-cache-dir uv
 
-# Copy only what the dependency layer needs, so it caches.
+# Dependencies first. They change rarely, so this layer is usually cached.
 COPY pyproject.toml uv.lock ./
-RUN pip install --no-cache-dir uv && uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev --no-install-project
 
+# Then your own code, installed as a normal package.
 COPY src/ ./src/
-RUN uv pip install --no-deps .
+RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
-COPY --from=build /app/src /app/src
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 
 RUN useradd --create-home app && chown -R app /app
@@ -170,8 +174,9 @@ EXPOSE 8000
 CMD ["uvicorn", "rag_service.api:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-`--frozen` is the important flag: it fails the build if the lock file disagrees with
-`pyproject.toml`, rather than quietly re-resolving. And the key is not in the image — it arrives
+`--locked` is the important flag: it fails the build if the lock file disagrees with
+`pyproject.toml`, rather than quietly re-resolving. (`--frozen` looks similar but skips that check.)
+And the key is not in the image — it arrives
 as an environment variable at run time, exactly as in module 2.
 
 ## Versioning your own package
@@ -211,7 +216,7 @@ manifest = {
         "platform": platform.system().lower(),
         "lock_hash": "sha256:9f2c...",
     },
-    "model": {"id": "claude-opus-5", "effort": "high"},
+    "model": {"id": "claude-opus-5-6", "effort": "high"},
     "prompt": {"version": "answer@3", "hash": "8b1a2c3d4e5f"},
     "data": {"eval_set": "evals/eval.jsonl", "eval_set_hash": file_hash("eval.jsonl")},
     "seeds": {"split": 42, "shuffle": 7},
@@ -338,7 +343,7 @@ def manifest(result, **parts):
 
 
 Path("eval.jsonl").write_text('{"id": "e1"}\\n')
-print(manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5",
+print(manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5-6",
                prompt_version="answer@3", eval_set="eval.jsonl", seed=42))`}
   hint="Check the missing keys first and raise with all of them named. Then build the dict and add the hash."
   solution={`import hashlib, json
@@ -356,18 +361,18 @@ def manifest(result, **parts):
 
 
 Path("eval.jsonl").write_text('{"id": "e1"}\\n')
-print(manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5",
+print(manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5-6",
                prompt_version="answer@3", eval_set="eval.jsonl", seed=42))`}
   tests={`import hashlib
 from pathlib import Path
 
 Path("eval.jsonl").write_text('{"id": "e1"}\\n')
 
-record = manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5",
+record = manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5-6",
                   prompt_version="answer@3", eval_set="eval.jsonl", seed=42)
 
 assert record["result"] == {"pass_rate": 0.93}, "The result goes under 'result'."
-assert record["model"] == "claude-opus-5" and record["seed"] == 42, "Every part is recorded."
+assert record["model"] == "claude-opus-5-6" and record["seed"] == 42, "Every part is recorded."
 
 expected = hashlib.sha256(Path("eval.jsonl").read_bytes()).hexdigest()[:16]
 assert record["eval_set_hash"] == expected, (
@@ -377,7 +382,7 @@ assert record["eval_set_hash"] == expected, (
 
 # The hash must follow the file's contents.
 Path("eval.jsonl").write_text('{"id": "e1"}\\n{"id": "e2"}\\n')
-changed = manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5",
+changed = manifest({"pass_rate": 0.93}, git_sha="a1b2c3d", model="claude-opus-5-6",
                    prompt_version="answer@3", eval_set="eval.jsonl", seed=42)
 assert changed["eval_set_hash"] != record["eval_set_hash"], (
     "Adding an example must change the hash — that is the whole point of recording it."
@@ -385,7 +390,7 @@ assert changed["eval_set_hash"] != record["eval_set_hash"], (
 
 # Missing parts must be refused, and named.
 try:
-    manifest({"pass_rate": 1.0}, git_sha="a1b2c3d", model="claude-opus-5")
+    manifest({"pass_rate": 1.0}, git_sha="a1b2c3d", model="claude-opus-5-6")
 except ValueError as error:
     message = str(error)
     for key in ["prompt_version", "eval_set", "seed"]:
@@ -420,9 +425,9 @@ else:
   environment.
 - `pyproject.toml` declares constraints — what you are compatible with. A **lock file** records a
   resolution, with exact versions and hashes.
-- `uv lock` / `uv sync --frozen` (or pip-tools) make a build reproduce; `pip install -r` with loose
+- `uv lock` / `uv sync --locked` (or pip-tools) make a build reproduce; `pip install -r` with loose
   constraints does not.
-- Build images from the lock with `--frozen`, run as a non-root user, and pass secrets in at run
+- Build images from the lock with `--locked`, run as a non-root user, and pass secrets in at run
   time.
 - A prompt change is a behaviour change and belongs in the version and the changelog.
 - Record git sha, package version, model, prompt hash, eval-set hash, seeds and the lock hash

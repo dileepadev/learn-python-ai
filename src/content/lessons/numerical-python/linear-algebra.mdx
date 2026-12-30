@@ -108,8 +108,8 @@ print("ranked:", names[np.argsort(similarity)[::-1]])`} />
 <Callout type="ai" title="Why this matters for AI">
 This is a vector database, minus the storage engine. Embed the corpus once, normalise it once,
 and every query is one matrix-vector product followed by an `argpartition`. Because the documents
-are pre-normalised, the dot product *is* the cosine similarity — which is why real vector indexes
-store unit vectors and use plain inner product at query time.
+are pre-normalised, the dot product *is* the cosine similarity — which is why many real vector
+indexes store unit vectors and use plain inner product at query time.
 </Callout>
 
 ## Matrix multiplication

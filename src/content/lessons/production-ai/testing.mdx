@@ -134,7 +134,7 @@ def test_table(status, expected):
 sys.path.insert(0, ".")
 pytest.main(["-q", "test_retrying.py", "-p", "no:cacheprovider"])`} />
 
-Ten test cases from three functions. When one fails, pytest names the parameter that broke, so you
+Eleven test cases from three functions. When one fails, pytest names the parameter that broke, so you
 learn *which* status is mishandled rather than that "the test failed".
 
 ## Make the model injectable
@@ -147,13 +147,13 @@ import pytest, sys
 Path("summarise.py").write_text('''
 REFUSAL = "I don\\'t know based on the provided documentation."
 
-def summarise(client, text, *, model="claude-opus-5", max_words=20):
+def summarise(client, text, *, model="claude-opus-5-6", max_words=20):
     """Note the client parameter: that is the seam a test needs."""
     if not text.strip():
         return ""
     response = client.create(
         model=model,
-        max_tokens=256,
+        max_tokens=16000,
         system=f"Summarise in at most {max_words} words. Reply with the summary alone.",
         messages=[{"role": "user", "content": text}],
     )
@@ -307,7 +307,7 @@ def test_floats_need_a_tolerance():
 
 @pytest.mark.slow
 def test_something_expensive():
-    assert sum(range(1_000_00)) > 0
+    assert sum(range(100_000)) > 0
 
 @pytest.mark.live
 def test_calls_the_real_api():
@@ -332,7 +332,7 @@ Markers let one suite serve two purposes. In CI the default job runs
 `pytest -m "not live"` on every pull request, and a nightly job runs the rest with a key.
 
 <Callout type="tip">
-Use `0.0 == pytest.approx(x)` for anything floating point. `0.1 + 0.2 == 0.3` is `False`, and a
+Compare floating-point results with `value == pytest.approx(expected)`. `0.1 + 0.2 == 0.3` is `False`, and a
 cosine similarity computed two different ways will differ in the last few bits — a test that
 demands exact equality fails for reasons that are not bugs.
 </Callout>
@@ -359,8 +359,8 @@ class FakeClient:
 
 
 client = FakeClient(["first", "second"])
-print(client.create(model="claude-opus-5", messages=[]).content[0].text)
-print(client.create(model="claude-opus-5", messages=[]).content[0].text)
+print(client.create(model="claude-opus-5-6", messages=[]).content[0].text)
+print(client.create(model="claude-opus-5-6", messages=[]).content[0].text)
 print(len(client.requests))`}
   hint="Store list(replies). In create, append the request, check the list is not empty, then build SimpleNamespace(content=[SimpleNamespace(type='text', text=...)], stop_reason=...)."
   solution={`from types import SimpleNamespace
@@ -383,18 +383,18 @@ class FakeClient:
 
 
 client = FakeClient(["first", "second"])
-print(client.create(model="claude-opus-5", messages=[]).content[0].text)
-print(client.create(model="claude-opus-5", messages=[]).content[0].text)
+print(client.create(model="claude-opus-5-6", messages=[]).content[0].text)
+print(client.create(model="claude-opus-5-6", messages=[]).content[0].text)
 print(len(client.requests))`}
   tests={`client = FakeClient(["one", "two"])
 
-first = client.create(model="claude-opus-5", messages=[{"role": "user", "content": "hi"}])
+first = client.create(model="claude-opus-5-6", messages=[{"role": "user", "content": "hi"}])
 assert first.content[0].text == "one", f"The first reply should be 'one', got {first.content[0].text!r}."
 assert first.content[0].type == "text", "The block needs a type of 'text'."
 assert first.stop_reason == "end_turn", f"Default stop_reason should be 'end_turn', got {first.stop_reason!r}."
 
 assert len(client.requests) == 1, "Every call must be recorded."
-assert client.requests[0]["model"] == "claude-opus-5", (
+assert client.requests[0]["model"] == "claude-opus-5-6", (
     f"Record the whole request. Got {client.requests[0]!r}."
 )
 assert client.requests[0]["messages"][0]["content"] == "hi", "The messages must be recorded too."
@@ -430,9 +430,9 @@ assert refusing.create(messages=[]).stop_reason == "refusal", (
   brief="Write <code>classify(client, ticket)</code>: take the client as a parameter, send the ticket as a user message, return the lower-cased stripped reply — and return <code>'unknown'</code> for empty input or a refusal, without calling the model for the empty case."
   code={`from types import SimpleNamespace
 
-def classify(client, ticket, *, model="claude-opus-5"):
+def classify(client, ticket, *, model="claude-opus-5-6"):
     # Empty or whitespace-only ticket: return "unknown" WITHOUT calling the client.
-    # Otherwise call client.create(model=..., max_tokens=16, messages=[...])
+    # Otherwise call client.create(model=..., max_tokens=16000, messages=[...])
     # with the ticket as a user message.
     # stop_reason "refusal" -> "unknown". Otherwise the text, stripped and lowered.
     ...
@@ -454,12 +454,12 @@ print(classify(FakeClient(["ignored"]), "   "))`}
   hint="Guard the empty case first and return before touching the client. Then check stop_reason before extracting the text."
   solution={`from types import SimpleNamespace
 
-def classify(client, ticket, *, model="claude-opus-5"):
+def classify(client, ticket, *, model="claude-opus-5-6"):
     if not ticket.strip():
         return "unknown"
     response = client.create(
         model=model,
-        max_tokens=16,
+        max_tokens=16000,
         messages=[{"role": "user", "content": ticket}],
     )
     if response.stop_reason == "refusal":
@@ -492,7 +492,7 @@ assert request["messages"][-1]["role"] == "user", "The ticket goes in a user mes
 assert request["messages"][-1]["content"] == "charged twice", (
     f"Send the ticket unchanged. Got {request['messages'][-1]['content']!r}."
 )
-assert request["model"] == "claude-opus-5", "Pass the model through."
+assert request["model"] == "claude-opus-5-6", "Pass the model through."
 
 # Empty input must short-circuit — the assertion that catches a wasted API call.
 idle = FakeClient(["should not be used"])
@@ -506,8 +506,8 @@ assert classify(refusing, "something") == "unknown", "A refusal maps to 'unknown
 
 # The model must be overridable, because a test needs to assert on it.
 custom = FakeClient(["bug"])
-classify(custom, "crash", model="claude-haiku-4-5")
-assert custom.requests[0]["model"] == "claude-haiku-4-5", (
+classify(custom, "crash", model="claude-haiku-5-5")
+assert custom.requests[0]["model"] == "claude-haiku-5-5", (
     f"The model argument should reach the request. Got {custom.requests[0]['model']!r}."
 )`}
 />

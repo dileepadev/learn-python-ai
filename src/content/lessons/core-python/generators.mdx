@@ -206,7 +206,8 @@ print("takewhile:", list(takewhile(lambda n: n < 6, numbers)))
 print("count:    ", list(islice(count(start=10, step=5), 4)))`} />
 
 `batched` is the one you will reach for constantly: embedding and completion APIs take a limited
-number of inputs per request, and this is how you respect that limit.
+number of inputs per request, and this is how you respect that limit. It arrived in Python 3.12,
+so check your version if the import fails on your own machine.
 
 <Run id="cp-gen-11" code={`from itertools import batched
 

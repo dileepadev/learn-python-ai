@@ -80,7 +80,7 @@ def agent(client, question, max_rounds=6):
     messages = [{"role": "user", "content": question}]
 
     for round_number in range(1, max_rounds + 1):
-        response = client.create(model="claude-opus-5", max_tokens=16000,
+        response = client.create(model="claude-opus-5-6", max_tokens=16000,
                                  tools=TOOLS, messages=messages)
         messages.append({"role": "assistant", "content": response.content})
 
@@ -136,7 +136,7 @@ class Budget:
 
     @property
     def spent_usd(self):
-        return (self.input_tokens * 5.00 + self.output_tokens * 25.00) / 1_000_000
+        return (self.input_tokens * 4.00 + self.output_tokens * 20.00) / 1_000_000
 
     @property
     def total_tokens(self):
@@ -282,15 +282,22 @@ print(f"40 rounds cost {total:,} input tokens")
 print("strategies, in order of preference:")
 for strategy in [
     "Return less from each tool — summarise, paginate, or return ids not blobs",
-    "Drop stale tool results once their conclusion is in the conversation",
-    "Summarise the older turns and keep the summary",
     "Start a fresh conversation carrying only what the next stage needs",
+    "Let the API summarise older turns for you (compaction)",
+    "Let the API clear old tool results for you (context editing)",
 ]:
     print("  -", strategy)`} />
 
 The first strategy is the one people skip and the one that pays most. A tool that returns a
 20,000-token document body puts that body in every subsequent request; a tool that returns three
 relevant sentences and an id does not.
+
+<Callout type="warning">
+Treat the history as append-only. It is tempting to delete or rewrite old messages yourself, but
+current Claude models check that their thinking blocks still belong to the conversation that produced
+them, and an edited history can come back as a 400. Compaction and context editing do the same job on
+the server, safely.
+</Callout>
 
 ## Putting it together
 
@@ -314,7 +321,7 @@ def agent(client, question, *, max_rounds=6, auto_approve=(), verbose=True):
         if rounds >= max_rounds:
             return {"outcome": "budget", "reason": f"round limit {max_rounds}", "trace": trace}
 
-        response = client.create(model="claude-opus-5", max_tokens=16000, messages=messages)
+        response = client.create(model="claude-opus-5-6", max_tokens=16000, messages=messages)
         rounds += 1
         messages.append({"role": "assistant", "content": response.content})
 
@@ -364,7 +371,7 @@ for step in result["trace"]:
 <Exercise
   id="llm-agent-ex1"
   title="Exercise 1"
-  brief="Write <code>Budget</code> with <code>record(input_tokens, output_tokens)</code>, a <code>spent_usd</code> property at Opus 5 rates, and <code>exceeded()</code> returning a reason string or None."
+  brief="Write <code>Budget</code> with <code>record(input_tokens, output_tokens)</code>, a <code>spent_usd</code> property at Opus 5.6 rates, and <code>exceeded()</code> returning a reason string or None."
   code={`class Budget:
     def __init__(self, max_rounds=8, max_tokens=50_000, max_usd=0.50):
         self.max_rounds = max_rounds
@@ -380,7 +387,7 @@ for step in result["trace"]:
 
     @property
     def spent_usd(self):
-        # Opus 5: $5 per million input, $25 per million output.
+        # Opus 5.6: $4 per million input, $20 per million output.
         ...
 
     def exceeded(self):
@@ -410,7 +417,7 @@ for _ in range(4):
 
     @property
     def spent_usd(self):
-        return (self.input_tokens * 5.00 + self.output_tokens * 25.00) / 1_000_000
+        return (self.input_tokens * 4.00 + self.output_tokens * 20.00) / 1_000_000
 
     def exceeded(self):
         if self.rounds >= self.max_rounds:
@@ -431,8 +438,8 @@ for _ in range(4):
 budget.record(1000, 200)
 assert budget.rounds == 1, f"record should count a round, got {budget.rounds}."
 assert budget.input_tokens == 1000 and budget.output_tokens == 200, "Both counts must accumulate."
-assert abs(budget.spent_usd - (1000 * 5 + 200 * 25) / 1e6) < 1e-12, (
-    f"Opus 5 is $5/$25 per million; got {budget.spent_usd}."
+assert abs(budget.spent_usd - (1000 * 4 + 200 * 20) / 1e6) < 1e-12, (
+    f"Opus 5.6 is $4/$20 per million; got {budget.spent_usd}."
 )
 assert budget.exceeded() is None, "Nothing is exceeded after one small round."
 
@@ -457,7 +464,7 @@ spend = Budget(max_rounds=99, max_tokens=10**9, max_usd=0.01)
 spend.record(1_000_000, 0)
 money = spend.exceeded()
 assert money is not None and "spend" in money.lower(), (
-    f"$5 should trip a $0.01 limit, got {money!r}."
+    f"$4 should trip a $0.01 limit, got {money!r}."
 )
 
 assert Budget().exceeded() is None, "A fresh budget has exceeded nothing."`}

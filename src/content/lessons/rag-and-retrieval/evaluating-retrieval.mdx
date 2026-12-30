@@ -176,7 +176,7 @@ for answer, supplied, example, label in cases:
     flags = [name for name, value in result.items() if value]
     print(f"{label:26} {flags}")`} />
 
-Four numbers are worth reporting from that, and they are not interchangeable:
+Five numbers are worth reporting from that, and they are not interchangeable:
 
 <Run id="rag-eval-6" code={`METRICS = [
     ("Answer rate", "answered / all", "How often the system produces an answer at all."),
@@ -203,7 +203,11 @@ terribly on the rest; one that refuses everything does the reverse. Report both,
 
 When end-to-end quality drops, the useful question is *where*. Ablate:
 
-<Run id="rag-eval-7" code={`def diagnose(example, retrieved, answer, supplied_ids):
+<Run id="rag-eval-7" code={`import re
+
+REFUSAL = "I don't know based on the provided documentation."
+
+def diagnose(example, retrieved, answer, supplied_ids):
     """Walk the stages in order and stop at the first that failed."""
     relevant = set(example["relevant"])
 
@@ -224,9 +228,6 @@ When end-to-end quality drops, the useful question is *where*. Ablate:
         return "generation", "answered a question the corpus cannot answer"
 
     return "ok", "answered from the supplied context"
-
-import re
-REFUSAL = "I don't know based on the provided documentation."
 
 cases = [
     ({"answerable": True, "relevant": ["c1"]}, ["c7", "c9"], "Something [c7].", ["c7"]),

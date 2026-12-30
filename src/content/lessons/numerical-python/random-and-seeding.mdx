@@ -30,7 +30,7 @@ print("choice:        ", rng.choice(["opus", "sonnet", "haiku"], size=4))
 print("permutation:   ", rng.permutation(8))`} />
 
 The seed fixes the entire stream. Two generators made from the same seed produce identical
-sequences, for ever:
+sequences, however many numbers you draw:
 
 <Run id="np-rng-2" code={`import numpy as np
 
@@ -45,6 +45,9 @@ print("c:", c.random(3).round(4), "<- different seed")
 print()
 print("a continues:", a.random(3).round(4))
 print("b continues:", b.random(3).round(4), "<- still in step")`} />
+
+The promise holds for one version of NumPy. A later release may improve the algorithm behind a
+method and change what the same seed produces, so record the NumPy version next to the seed.
 
 <Callout type="warning">
 `np.random.seed(42)` and `np.random.random()` use one hidden global generator shared by your
@@ -159,6 +162,10 @@ for temperature in (0.1, 0.5, 1.0, 2.0):
 
 Low temperature concentrates the mass on the top token and the output becomes nearly
 deterministic; high temperature flattens it and unlikely tokens start appearing.
+
+Many model APIs expose this number as a setting. Some do not: the newest Claude models reject
+`temperature` and manage their own sampling. The idea is still worth knowing, because it is how
+every language model turns scores into a choice.
 
 <Run id="np-rng-8" code={`import numpy as np
 

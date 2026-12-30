@@ -30,7 +30,7 @@ import anthropic
 client = anthropic.Anthropic()             # reads the environment
 
 response = client.messages.create(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     system="You are a careful assistant.",
     messages=[{"role": "user", "content": "Explain embeddings in two sentences."}],
@@ -43,8 +43,8 @@ print(response.usage.input_tokens, "in,", response.usage.output_tokens, "out")
 <Callout type="tip">
 Do not lowball `max_tokens`. It is a ceiling, not a target — you are billed for what is produced,
 not for the ceiling. About 16,000 is a sensible default for a non-streaming request and 64,000
-when streaming; drop to a few hundred only for genuinely short outputs like a classification
-label.
+when streaming. Be careful about going low: the model's thinking counts towards the ceiling too, so
+a limit of 50 for a one-word label can be used up before the label is written.
 </Callout>
 
 ## Streaming
@@ -55,7 +55,7 @@ idle-connection timeout and fail after doing all the work.
 
 ```python
 with client.messages.stream(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=64000,
     messages=[{"role": "user", "content": "Write a short essay on retrieval."}],
 ) as stream:
@@ -208,7 +208,7 @@ except anthropic.APIConnectionError:
 
 <Callout type="warning">
 Catching one broad `except anthropic.APIError` throws away the distinction that matters. A 400 is
-your bug and retrying it burns money to get the same error; a 429 is the service asking you to
+your bug and retrying it burns time to get the same error; a 429 is the service asking you to
 wait. Never string-match on the message text — the classes carry the information.
 </Callout>
 
@@ -254,7 +254,7 @@ overall depth and spend:
 
 ```python
 response = client.messages.create(
-    model="claude-opus-5",
+    model="claude-opus-5-6",
     max_tokens=16000,
     thinking={"type": "adaptive", "display": "summarized"},
     output_config={"effort": "high"},     # low | medium | high | xhigh | max
@@ -268,15 +268,17 @@ for block in response.content:
         print(block.text)
 ```
 
-Two details that catch people out. Thinking is **on by default** on Claude Opus 5, so omitting the
-parameter still gets you adaptive thinking. And `display` defaults to `"omitted"`, which returns
+Two details that catch people out. Thinking is **always on** with Claude Opus 5.6: leaving the
+parameter out still gets you adaptive thinking, and trying to disable it is an error. To make the
+model think less, lower the effort. And `display` defaults to `"omitted"`, which returns
 `thinking` blocks with empty text — if you are streaming reasoning to a reader, ask for
 `"summarized"` explicitly or the page just looks frozen.
 
 <Callout type="ai" title="Why this matters for AI">
 `effort` is the first quality-for-cost lever worth reaching for, and it is per route rather than
-global. Coding and long-horizon agent work repay `high` or `xhigh`; classification, routing and
-high-volume chat usually hold their quality at `low` for a fraction of the spend. Measure on real
+global. Claude Opus 5.6 uses `medium` if you say nothing, which is a good place to start. Hard coding
+and long agent tasks can repay `high` or more; classification, routing and high-volume chat often
+hold their quality at `low` for a fraction of the spend. Measure on real
 requests before you change a default — and judge cost per *completed task*, not per request,
 because a cheaper call that needs three attempts is not cheaper.
 </Callout>
@@ -291,11 +293,11 @@ import asyncio, anthropic
 async def main():
     client = anthropic.AsyncAnthropic()
     response = await client.messages.create(
-        model="claude-opus-5",
+        model="claude-opus-5-6",
         max_tokens=16000,
         messages=[{"role": "user", "content": "Hello"}],
     )
-    print(response.content[0].text)
+    print("".join(b.text for b in response.content if b.type == "text"))
 
 asyncio.run(main())
 ```

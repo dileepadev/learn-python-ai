@@ -202,7 +202,7 @@ the file can vanish between the check and the open:
 
 <Run id="cp-exc-10" code={`from pathlib import Path
 
-Path("config.json").write_text('{"model": "claude-opus-5"}')
+Path("config.json").write_text('{"model": "claude-opus-5-6"}')
 
 # Look before you leap: two operations, and a gap between them.
 if Path("config.json").exists():
@@ -261,8 +261,8 @@ print("total calls:", calls["n"])`} />
 <Callout type="ai" title="Why this matters for AI">
 Model APIs fail in two completely different ways. A 429 or 529 is the service saying "later" —
 retry with exponential backoff and it usually succeeds. A 400 is the service saying "never" —
-your prompt is too long or your tool schema is invalid, and retrying burns money and time to get
-the same answer. Splitting failures into retryable and permanent, as `RETRYABLE` does above, is
+your prompt is too long or your tool schema is invalid, and retrying burns time and your rate
+limit to get the same answer. Splitting failures into retryable and permanent, as `RETRYABLE` does above, is
 the single most valuable thing you can do to a production LLM client.
 </Callout>
 
@@ -394,8 +394,8 @@ else:
 <Quiz
   question="An API client retries every exception it sees, up to five times. What is the cost of that?"
   choices={[
-    { text: "Nothing — retrying is always safe", why: "Retrying a permanent failure cannot succeed, and for a paid API it is charged each time." },
-    { text: "Permanent failures like an invalid request are retried pointlessly, costing time and money", correct: true, why: "A 400 will fail identically every time; only transient failures such as 429 and 529 are worth repeating." },
+    { text: "Nothing — retrying is always safe", why: "Retrying a permanent failure cannot succeed, and every attempt makes the caller wait longer for the same error." },
+    { text: "Permanent failures like an invalid request are retried pointlessly, costing time and rate limit", correct: true, why: "A 400 will fail identically every time; only transient failures such as 429 and 529 are worth repeating." },
     { text: "It makes rate limiting worse but is otherwise harmless", why: "It also hides real bugs: a TypeError in your own code gets retried and then reported as a network problem." },
     { text: "Python forbids retrying more than three times", why: "There is no such limit; the discipline has to come from your code." },
   ]}

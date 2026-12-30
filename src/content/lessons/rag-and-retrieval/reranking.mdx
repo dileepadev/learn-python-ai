@@ -74,7 +74,7 @@ times:
 
 CANDIDATES = [
     (0.91, "Use 10 to 20 percent chunk overlap so sentences are not cut in half."),
-    (0.90, "Use 10-20% chunk overlap so sentences are not cut in half."),
+    (0.90, "Use 10 to 20 percent chunk overlap so that sentences are not cut in half."),
     (0.89, "use 10 to 20 percent chunk overlap so sentences are not cut in half"),
     (0.74, "Store embeddings as float32 to halve the memory they need."),
     (0.71, "Split on paragraph boundaries before falling back to a character count."),
@@ -108,8 +108,10 @@ print("after: ", len(kept))
 for score, text in kept:
     print(f"  {score:.2f} {text[:52]}")`} />
 
-An exact hash catches identical text; a similarity threshold catches the near-identical, which is
-what overlapping chunks actually produce.
+The first and third passages share a fingerprint: once case and punctuation are gone they are the same
+text, and a hash is enough to catch that. The second has one extra word, so its hash is completely
+different, and only the similarity threshold catches it. Overlapping chunks mostly produce that second
+kind.
 
 ## Diversity: maximal marginal relevance
 
@@ -215,8 +217,8 @@ Four decisions are visible there, and each is a real one:
 
 ## Order matters
 
-Models attend unevenly across a long context — the middle gets the least attention. If you have
-ten passages, the best ones should not be in positions five and six:
+Models can use a long context unevenly, and material in the middle is the easiest to miss. Newer
+models are much better at this, but it costs nothing to keep your best passages out of the middle:
 
 <Run id="rag-rerank-6" code={`def interleave(passages):
     """Best first, second-best last, working inwards — so the strongest sit at the edges."""
@@ -278,7 +280,7 @@ def select(candidates, k=4, minimum=0.5, duplicate_at=0.8, budget=70):
 
 candidates = [
     (0.91, 18, "Use 10 to 20 percent chunk overlap so sentences are not cut in half."),
-    (0.90, 16, "Use 10-20% chunk overlap so sentences are not cut in half."),
+    (0.90, 19, "Use 10 to 20 percent chunk overlap so that sentences are not cut in half."),
     (0.78, 15, "Store vectors as float32 and normalise them at index time."),
     (0.66, 40, "Error E4021 means the embedding dimension did not match the index, which "
                "usually happens after changing model without re-indexing."),

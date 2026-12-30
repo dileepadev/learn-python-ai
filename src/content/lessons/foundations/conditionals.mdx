@@ -256,9 +256,9 @@ assert status(None) == "missing", "None should be 'missing'."`}
 />
 
 <Quiz
-  question="How many of these branches run when score is 95?"
+  question="A chain reads: if score >= 90, elif score >= 70, elif score >= 50, else. How many of its branches run when score is 95?"
   choices={[
-    { text: "Only the first matching branch", correct: true, why: "An if/elif chain stops at the first true condition; the rest are never evaluated." },
+    { text: "Only the first matching branch", correct: true, why: "95 passes all three tests, but an if/elif chain stops at the first true condition; the rest are never evaluated." },
     { text: "Every branch whose condition is true", why: "That would be the behaviour of separate if statements, not an elif chain." },
     { text: "All of them, in order", why: "Conditions are checked, not blindly executed." },
     { text: "None — 95 is out of range", why: "There is nothing out of range about 95; the first condition it satisfies wins." },

@@ -52,6 +52,20 @@ Reorder those lines and run it again. The output order follows the source order 
 sounds obvious, but it is the single most useful debugging tool you have: when something goes
 wrong, add a `print` and find out how far execution actually got.
 
+## Expressions have a value
+
+An **expression** is a piece of code that works out to a value. `2 + 3` is an expression; its
+value is `5`. A statement is a whole instruction, and expressions are the parts inside it that
+Python works out first.
+
+<Run id="f-hello-6" code={`print(2 + 3)
+2 + 3
+print("Only one 5 was printed.")`} />
+
+The middle line is legal, but nothing appears. Python works out `5` and then throws it away,
+because nothing asked for the value to be shown or kept. If your program runs without an error
+and prints nothing, a missing `print` is the first thing to check.
+
 ## Your first error
 
 Python is strict about syntax. Leave off a closing parenthesis and it refuses to run *any* of
@@ -118,5 +132,6 @@ print("go")`}
 
 - Python executes statements top to bottom, starting at line 1.
 - `print(...)` is a function call; the parentheses are what makes it run.
+- An expression has a value; a statement is an instruction. A value nobody prints is not shown.
 - `#` starts a comment, which Python ignores entirely.
 - A `SyntaxError` stops the whole file from running — fix it before anything else.
