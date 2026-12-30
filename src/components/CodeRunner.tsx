@@ -306,7 +306,11 @@ export default function CodeRunner({
                 </span>
               ))}
               {result?.ok === false && result.error && (
-                <span style={{ color: "var(--bad)" }}>{result.error}</span>
+                <span style={{ color: "var(--bad)" }}>
+                  {/* Start on a new line when the program stopped halfway through one. */}
+                  {lines.length > 0 && !lines[lines.length - 1].text.endsWith("\n") ? "\n" : ""}
+                  {result.error}
+                </span>
               )}
               {lines.length === 0 && figures.length === 0 && result?.ok && !result.error && (
                 <span style={{ color: "var(--text-faint)" }}>

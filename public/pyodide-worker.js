@@ -25,20 +25,40 @@ const post = (msg) => self.postMessage(msg);
 const status = (phase, detail = "") => post({ type: "status", phase, detail });
 
 function emit(stream, text) {
-  if (activeId === null) return;
+  if (activeId === null || text === "") return;
   if (captured !== null && stream === "stdout") captured.push(text);
   post({ type: "out", id: activeId, stream, text });
+}
+
+/**
+ * Passes bytes on as they are written. Pyodide's line-by-line handler keeps an
+ * unfinished last line back, so the text of `print("hi", end="")` would vanish
+ * and then turn up at the start of the next program's output.
+ */
+function writer(stream) {
+  const decoder = new TextDecoder();
+  return (bytes) => {
+    emit(stream, decoder.decode(bytes, { stream: true }));
+    return bytes.length;
+  };
+}
+
+/** Python holds back an unfinished last line too, so ask for it after each run. */
+function flushOutput() {
+  try {
+    pyodide.runPython("import sys; sys.__stdout__.flush(); sys.__stderr__.flush()");
+  } catch {
+    // A program may close its own stdout. There is nothing left to show then.
+  }
 }
 
 async function boot() {
   status("downloading", "Fetching the Python runtime (~10 MB, cached after this)");
   const { loadPyodide } = await import(`${CDN}pyodide.mjs`);
 
-  pyodide = await loadPyodide({
-    indexURL: CDN,
-    stdout: (line) => emit("stdout", line + "\n"),
-    stderr: (line) => emit("stderr", line + "\n"),
-  });
+  pyodide = await loadPyodide({ indexURL: CDN });
+  pyodide.setStdout({ write: writer("stdout") });
+  pyodide.setStderr({ write: writer("stderr") });
 
   status("starting", "Booting the interpreter");
 
@@ -224,6 +244,7 @@ async function run({ id, code, stdin, tests }) {
     globals.set("__name__", "__main__");
 
     await pyodide.runPythonAsync(code, { globals, filename: "<your code>" });
+    flushOutput();
     await emitFigures();
 
     let testsPassed = null;
@@ -251,6 +272,7 @@ async function run({ id, code, stdin, tests }) {
       elapsed: Math.round(performance.now() - started),
     });
   } catch (err) {
+    flushOutput();
     // Show — and crucially, close — whatever was drawn before the failure, so
     // a half-built figure does not reappear in the next run's output.
     await emitFigures();
