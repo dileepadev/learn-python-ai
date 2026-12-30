@@ -16,7 +16,8 @@ Changes are organized into the following categories:
 ## [v1.0.0] - 2026-12-31
 
 The first stable release. The curriculum was already complete in `v0.2.0`; this release is the
-result of testing the whole site in a real browser, and fixes what that turned up.
+result of testing the whole site in a real browser and re-reading all 67 lessons against what their
+code prints, and fixes what that turned up.
 
 ### Added
 
@@ -25,12 +26,16 @@ result of testing the whole site in a real browser, and fixes what that turned u
 - The site works offline after a single visit, for the pages you have opened.
 - Screen-reader support in the editor: it has a name, says how to leave it with the keyboard, and
   announces exercise and quiz results.
+- Lessons show `TaskGroup`, how to share one API client in FastAPI, how caching raises your rate
+  limit, and how to update a vector index.
 - `AGENTS.md`, which the documentation listed but the repository did not contain.
 - `npm run verify` fails if the site loads a different Pyodide release from the one the lessons
   are checked against.
 
 ### Changed
 
+- Lessons use the current Claude models, prices and SDK (2.x), and the current Voyage AI embedding
+  models.
 - Text, status and syntax colours meet WCAG AA contrast in both themes.
 - A failed exercise check shows only its message, without a traceback into code the reader cannot
   see.
@@ -45,6 +50,10 @@ result of testing the whole site in a real browser, and fixes what that turned u
   described. It is now, and a newer runtime replaces the old one instead of piling up beside it.
 - Running a second code block while the first was still loading packages lost the first block's
   output, and could fail a correct exercise.
+- Text printed without a final newline was missing from a program's output and appeared in the next
+  one's.
+- Many lesson demos and explanations disagreed with each other: search results that were not what
+  the text said, a request that never sent its prompt, and wrong figures for cost and latency.
 - Python errors no longer include lines from the interpreter's own internals.
 - A crashed Python worker no longer leaves Run spinning; the next Run starts a fresh one.
 - Stopping an exercise no longer reports it as a wrong answer.
