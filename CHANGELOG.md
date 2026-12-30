@@ -54,6 +54,7 @@ code prints, and fixes what that turned up.
   one's.
 - Many lesson demos and explanations disagreed with each other: search results that were not what
   the text said, a request that never sent its prompt, and wrong figures for cost and latency.
+- A long piece of inline code no longer makes a lesson wider than a phone screen.
 - Python errors no longer include lines from the interpreter's own internals.
 - A crashed Python worker no longer leaves Run spinning; the next Run starts a fresh one.
 - Stopping an exercise no longer reports it as a wrong answer.

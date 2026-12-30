@@ -224,6 +224,8 @@
   border-radius: 5px;
   padding: 0.1em 0.36em;
   color: var(--text);
+  /* A long call has no spaces to wrap at, and would widen the page on a phone. */
+  overflow-wrap: anywhere;
 }
 /* Only the lesson's own listings: the runner's output panel is a <pre> too. */
 .prose-lesson pre.astro-code {
