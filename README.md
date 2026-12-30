@@ -38,7 +38,7 @@ payloads, generators before streaming responses.
 | 07 | **Retrieval and RAG** — embeddings, vector search, grounded answers | Expert | ✅ 7 lessons |
 | 08 | **Production AI Systems** — async, testing, evals, and shipping it | Expert | ✅ 9 lessons |
 
-All eight modules are complete: **67 lessons, 718 runnable code blocks**, every one of them
+All eight modules are complete: **67 lessons, 720 runnable code blocks**, every one of them
 executed in CI before release.
 
 The full lesson-by-lesson roadmap is at
