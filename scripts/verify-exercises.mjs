@@ -46,13 +46,13 @@ function createRecorder() {
   let size = 0;
   return {
     overflowed: false,
-    push(line) {
+    push(text) {
       if (size > OUTPUT_LIMIT) {
         this.overflowed = true;
         return;
       }
-      chunks.push(line + "\n");
-      size += line.length + 1;
+      chunks.push(text);
+      size += text.length;
     },
     reset() {
       chunks = [];
@@ -113,7 +113,9 @@ async function execute(pyodide, recorder, { code, stdin, tests }) {
 
   try {
     await pyodide.runPythonAsync(code, { globals, filename: "<your code>" });
+    flushOutput(pyodide);
   } catch (error) {
+    flushOutput(pyodide);
     globals.destroy();
     await closeFigures(pyodide);
     return { ok: false, error: clean(error), stdout: recorder.text() };
@@ -138,6 +140,15 @@ async function execute(pyodide, recorder, { code, stdin, tests }) {
   } catch (error) {
     globals.destroy();
     return { ok: true, stdout, tests: { ok: false, error: clean(error) } };
+  }
+}
+
+/** An unfinished last line stays in Python's buffer until it is flushed, as in the worker. */
+function flushOutput(pyodide) {
+  try {
+    pyodide.runPython("import sys; sys.__stdout__.flush(); sys.__stderr__.flush()");
+  } catch {
+    // A program may close its own stdout.
   }
 }
 
@@ -284,11 +295,15 @@ async function main() {
   process.stdout.write("Booting Pyodide… ");
 
   const recorder = createRecorder();
-  const pyodide = await loadPyodide({
-    packageCacheDir: CACHE,
-    stdout: (line) => recorder.push(line),
-    stderr: () => {},
+  const pyodide = await loadPyodide({ packageCacheDir: CACHE });
+  const decoder = new TextDecoder();
+  pyodide.setStdout({
+    write: (bytes) => {
+      recorder.push(decoder.decode(bytes, { stream: true }));
+      return bytes.length;
+    },
   });
+  pyodide.setStderr({ write: (bytes) => bytes.length });
   await pyodide.runPythonAsync("import sys; sys.setrecursionlimit(2000)");
 
   // Verifying one release while readers run another proves nothing.
