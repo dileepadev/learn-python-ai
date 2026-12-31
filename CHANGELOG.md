@@ -19,7 +19,7 @@ The first stable release. The curriculum was already complete in `v0.2.0`; this 
 result of testing the whole site in a real browser and re-reading all 67 lessons against what their
 code prints, and fixes what that turned up.
 
-### Added
+### Added - v1.0.0
 
 - The home page offers to continue from the lesson you last had open, or the next unfinished one
   after it.
@@ -32,7 +32,7 @@ code prints, and fixes what that turned up.
 - `npm run verify` fails if the site loads a different Pyodide release from the one the lessons
   are checked against.
 
-### Changed
+### Changed - v1.0.0
 
 - Lessons use the current Claude models, prices and SDK (2.x), and the current Voyage AI embedding
   models.
@@ -44,7 +44,7 @@ code prints, and fixes what that turned up.
   can never pair a new page with an old worker.
 - Pyodide 314.0.8, Astro 7.5 and React 19.3, with the other dependencies brought up to date.
 
-### Fixed
+### Fixed - v1.0.0
 
 - The service worker was never registered, so the Python runtime was not cached the way `v0.2.0`
   described. It is now, and a newer runtime replaces the old one instead of piling up beside it.
@@ -68,7 +68,7 @@ All eight curriculum modules are now complete: **67 lessons and 718 runnable cod
 block and every exercise solution executed against its own assertions in CI. This is still a
 `0.x` release — `v1.0.0` follows once the remaining pre-1.0 work is done.
 
-### Added
+### Added - v0.2.0
 
 - Module 02 — Core Python: ten lessons on functions, comprehensions, generators, modules and
   virtual environments, files and JSON, exceptions, classes and dataclasses, type hints,
@@ -101,14 +101,14 @@ block and every exercise solution executed against its own assertions in CI. Thi
   `npm run verify`, which executes every Run block and Exercise solution in Pyodide. Both run in
   CI on every pull request.
 
-### Changed
+### Changed - v0.2.0
 
 - The curriculum page no longer advertises a roadmap once every module is published; its
   progress line reports lessons and total reading time instead.
 
 ## [v0.1.0] - 2026-09-09
 
-### Added
+### Added - v0.1.0
 
 - Interactive learning website built with Astro, React islands, MDX content collections and
   Tailwind CSS v4, deployed to GitHub Pages.
@@ -129,7 +129,7 @@ block and every exercise solution executed against its own assertions in CI. Thi
   Claude Code, Cursor, GitHub Copilot, Google Antigravity, Gemini CLI and Windsurf so every tool
   reads the same guidance.
 
-### Changed
+### Changed - v0.1.0
 
 - Repository renamed from `learn-python` to `learn-python-ai`; the project is now framed as
   Python for AI engineering.
@@ -138,15 +138,13 @@ block and every exercise solution executed against its own assertions in CI. Thi
 
 <!-- e.g., -->
 <!-- Unreleased -->
+<!-- v2.0.0 -->
 <!-- v1.0.0 -->
 <!-- v0.2.0 -->
 <!-- v0.1.0 -->
+<!-- v0.0.1 -->
 
-All eight curriculum modules are complete as of `v0.2.0`, and `v1.0.0` is the first stable
-release. The road there is recorded in
-[issue #2](https://github.com/dileepadev/learn-python-ai/issues/2).
-
-[Unreleased]: https://github.com/dileepadev/learn-python-ai/compare/v1.0.0...HEAD
-[v1.0.0]: https://github.com/dileepadev/learn-python-ai/compare/v0.2.0...v1.0.0
-[v0.2.0]: https://github.com/dileepadev/learn-python-ai/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/dileepadev/learn-python-ai/branches
 [v0.1.0]: https://github.com/dileepadev/learn-python-ai/releases/tag/v0.1.0
+[v0.2.0]: https://github.com/dileepadev/learn-python-ai/releases/tag/v0.2.0
+[v1.0.0]: https://github.com/dileepadev/learn-python-ai/releases/tag/v1.0.0
